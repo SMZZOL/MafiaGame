@@ -1,0 +1,2606 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>마피아</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="친구 4~12명이 단톡방에서 링크 하나로 즐기는 밤낮 추리 게임. 밤과 낮에 시간제한이 있고, 직업은 방을 만들 때 고릅니다.">
+<style>
+/* 마피아 화면: design/visual.md 를 따른다. 밤·낮은 body[data-phase] 하나로 바뀐다. 외부 글꼴·이미지 없음 */
+:root {
+  --bg: #f5efe6; --fg: #23211d; --accent: #2f7fd1; --danger: #c0392b; --warn: #e8833a;
+  --card: #fffaf2; --line: #d8cfc0; --muted: #6d665c; --ok: #2d8a4e;
+}
+body[data-phase="night"] {
+  --bg: #12162b; --fg: #e8ecff; --accent: #8f7bff; --danger: #ff6b6b; --warn: #e8833a;
+  --card: #1b2040; --line: #323a66; --muted: #a9b1d9; --ok: #6fd69a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--fg); min-height: 100vh;
+  font: 16px/1.5 "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.wrap { max-width: 520px; margin: 0 auto; padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
+h1, h2, h3 { margin: 0 0 8px; line-height: 1.3; }
+h1.title { font-size: 28px; margin-top: 24px; }
+h2 { font-size: 20px; }
+h3 { font-size: 16px; }
+p { margin: 6px 0; }
+.sub, .hint { color: var(--muted); font-size: 14px; }
+.err { color: var(--danger); font-weight: 600; }
+.ok { color: var(--ok); font-weight: 600; }
+.card { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.grow { flex: 1; min-width: 0; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.btn {
+  display: block; width: 100%; min-height: 48px; padding: 8px 12px; margin: 6px 0;
+  font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 12px; cursor: pointer;
+}
+.btn.small { width: auto; min-height: 44px; min-width: 44px; margin: 0; }
+.row .btn { margin: 0; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.btn.on { border: 3px solid var(--accent); font-weight: 700; }
+.btn.on::before { content: "\2713  "; }
+.btn[disabled] { opacity: .45; cursor: default; }
+.btn:focus-visible, input:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+input[type="text"] {
+  width: 100%; min-height: 44px; padding: 8px 10px; font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px;
+}
+label { display: block; font-size: 14px; color: var(--muted); }
+.stepper .num { min-width: 3ch; text-align: center; font-size: 18px; }
+.roster { list-style: none; margin: 8px 0; padding: 0; }
+.roster li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.roster li.dead { opacity: .55; text-decoration: line-through; }
+.tag { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
+.top { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 8px 0 6px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.top .phase { font-size: 20px; flex: 1; }
+.top .time { font-size: 40px; font-weight: 700; }
+.top .time.hot, .bar.hot i { color: var(--danger); background: none; }
+.bar { flex-basis: 100%; height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); transition: width .9s linear; }
+.bar.hot i { background: var(--danger); }
+.bands { margin: 8px 0; }
+.band { margin: 4px 0; padding: 8px 12px; border: 1px solid var(--warn); border-left-width: 6px; border-radius: 8px; background: var(--card); }
+.conn { font-size: 13px; color: var(--muted); }
+.conn .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: var(--ok); }
+.conn.warn .dot { background: var(--warn); }
+.target { min-height: 52px; }
+.cardback { color: var(--muted); }
+.role strong { font-size: 20px; }
+.code { font-size: 28px; font-weight: 700; letter-spacing: 4px; }
+.winner { font-size: 24px; font-weight: 700; }
+.bottom { position: sticky; bottom: 0; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); background: var(--bg); }
+details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } * { animation: none !important; } }
+
+</style>
+</head>
+<body data-phase="day">
+<div id="app"></div>
+<script>
+(() => {
+"use strict";
+
+// 이름 정리 (순수). 구분 문자와 방향 제어 문자를 지운다.
+const NAME_UNITS = 6;
+const NAME_BYTES = 18;
+const NAMES_BYTES = 150;
+
+const byteLen = (s) => new TextEncoder().encode(s).length;
+
+const FORBID = /[~|,\u0000-\u001f\u007f‎‏‪-‮⁦-⁩؜]/g;
+
+/** 금지 문자(구분·제어·방향)를 지우고 공백을 정리한다. 글자 수는 건드리지 않는다 (브라우저와 무관하게 같은 결과) */
+function cleanName(s) {
+  return String(s ?? "").replace(FORBID, "").replace(/\s+/g, " ").trim();
+}
+
+/** 이름 입력 정리: cleanName 후 6글자(자소 단위)·18바이트 이내로 자른다. 입력 단계에서만 쓴다 */
+function sanitizeName(s) {
+  const clean = cleanName(s);
+  let units;
+  if (typeof Intl !== "undefined" && Intl.Segmenter) {
+    units = Array.from(new Intl.Segmenter("ko", { granularity: "grapheme" }).segment(clean), (x) => x.segment);
+  } else units = Array.from(clean);
+  let out = "", n = 0;
+  for (const u of units) {
+    if (n >= NAME_UNITS || byteLen(out + u) > NAME_BYTES) break;
+    out += u; n++;
+  }
+  return out.trim();
+}
+
+
+// 결정적 난수 도구 (순수). 같은 입력이면 모든 폰에서 같은 결과여야 하므로 알고리즘을 바꾸면 안 된다 (고정 벡터 테스트가 잠근다).
+
+function fnv1a(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
+
+function mulberry32(a) {
+  return function () {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const pickIndex = (r, n) => Math.floor(r() * n);
+
+function shuffleSeeded(arr, r) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) { const j = pickIndex(r, i + 1); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+/** 소금·시드·이름들에서 난수열을 만든다 (앞 두 값은 버림) */
+function streamOf(salt, seed, names) {
+  const r = mulberry32(fnv1a(`${salt}|${seed}|${names.join("|")}`));
+  r(); r();
+  return r;
+}
+
+// 이벤트 모양·검사·만들기 (순수). PLAN 7.6. 모양이 틀리면 parseEvent 가 null 을 돌려준다 (예외 없음).
+// 이벤트에는 직업 이름·직업 id·효과 id·팀·조사 결과·기사를 절대 싣지 않는다. 행동 이벤트의 t 는 가린 번호뿐이다 (D12).
+
+
+const EVENT_V = 1;
+/** 엔진 버전: start 에 실린다. 폰의 엔진 버전이 더 낮으면 "새 버전으로 다시 열어 주세요" (D10) */
+const ENGINE_V = 1;
+const EVENT_KINDS = ["claim", "free", "cfg", "start", "act", "vote", "abort", "chat"];
+const CHAT_CHANNELS = ["all", "mafia", "dead"];
+const CHAT_MAX = 60;
+/** 모든 act 이벤트의 키 집합. 직업과 상관없이 같아야 한다 (D12) */
+const ACT_KEYS = ["v", "k", "g", "n", "a", "d", "t"];
+const TOKEN_MAX = 600;
+
+const DEV_RE = /^[a-z0-9]{8,20}$/;
+const SEED_RE = /^[A-Za-z0-9]{8}$/;
+const isInt = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
+const isName = (x) => typeof x === "string" && x !== "" && cleanName(x) === x && byteLen(x) <= NAME_BYTES;
+
+// 종류별 필드 검사: req 는 꼭 있어야 하고 opt 는 있어도 되고, 그 밖의 키가 있으면 모양이 틀린 것이다
+const SPEC = {
+  claim: { req: { a: isName, d: (x) => DEV_RE.test(x) }, opt: { f: (x) => x === 1, h: (x) => isInt(x, 0, 9999) } },
+  free: { req: { a: isName, d: (x) => DEV_RE.test(x) }, opt: {} },
+  cfg: { req: { cv: (x) => isInt(x, 1, 99), c: (x) => typeof x === "string" && x.length > 0 && x.length <= TOKEN_MAX, d: (x) => DEV_RE.test(x) }, opt: {} },
+  start: { req: { g: (x) => isInt(x, 1, 99), c: (x) => typeof x === "string" && x.length > 0 && x.length <= TOKEN_MAX, s: (x) => SEED_RE.test(x), e: (x) => isInt(x, 1, 999), d: (x) => DEV_RE.test(x) }, opt: {} },
+  act: { req: { g: (x) => isInt(x, 1, 99), n: (x) => isInt(x, 1, 99), a: isName, d: (x) => DEV_RE.test(x), t: (x) => isInt(x, 0, 13) }, opt: {} },
+  vote: { req: { g: (x) => isInt(x, 1, 99), n: (x) => isInt(x, 1, 99), a: isName, d: (x) => DEV_RE.test(x), t: (x) => isInt(x, 0, 13) }, opt: {} },
+  abort: { req: { g: (x) => isInt(x, 1, 99), d: (x) => DEV_RE.test(x) }, opt: {} },
+  chat: { req: { g: (x) => isInt(x, 1, 99), ch: (x) => CHAT_CHANNELS.includes(x), a: isName, d: (x) => DEV_RE.test(x), x: (x) => typeof x === "string" && x.length > 0 && Array.from(x).length <= CHAT_MAX }, opt: {} },
+};
+
+/** JSON 글자나 객체를 받아 검사한 새 객체를 돌려준다. 알 수 없는 종류·버전·모양은 null */
+function parseEvent(input) {
+  let o = input;
+  if (typeof o === "string") { try { o = JSON.parse(o); } catch { return null; } }
+  if (!o || typeof o !== "object" || Array.isArray(o)) return null;
+  if (o.v !== EVENT_V) return null;
+  const spec = SPEC[o.k];
+  if (!spec) return null;
+  const out = { v: EVENT_V, k: o.k };
+  for (const key of Object.keys(spec.req)) {
+    if (!(key in o) || !spec.req[key](o[key])) return null;
+    out[key] = o[key];
+  }
+  for (const key of Object.keys(spec.opt)) {
+    if (key in o) { if (!spec.opt[key](o[key])) return null; out[key] = o[key]; }
+  }
+  for (const key of Object.keys(o)) if (!(key in out)) return null;
+  return out;
+}
+
+function build(k, fields) {
+  const ev = parseEvent({ v: EVENT_V, k, ...fields });
+  if (!ev) throw new Error("이벤트 모양이 올바르지 않아요: " + k);
+  return ev;
+}
+const evClaim = (a, d, opts = {}) => build("claim", { a, d, ...(opts.f ? { f: 1 } : {}), ...(opts.h !== undefined ? { h: opts.h } : {}) });
+const evFree = (a, d) => build("free", { a, d });
+const evCfg = (cv, c, d) => build("cfg", { cv, c, d });
+const evStart = (g, c, s, e, d) => build("start", { g, c, s, e, d });
+/** t = 가린 값 (maskTarget) */
+const evAct = (g, n, a, d, t) => build("act", { g, n, a, d, t });
+const evVote = (g, n, a, d, t) => build("vote", { g, n, a, d, t });
+const evAbort = (g, d) => build("abort", { g, d });
+const evChat = (g, ch, a, d, x) => build("chat", { g, ch, a, d, x });
+
+/**
+ * 대상 번호 가림 (PLAN 8.3 ②). 보안이 아니라 중계 로그를 우연히 본 사람이 이름을 바로 읽지 못하게 하는 장치다. 코드를 읽으면 풀린다.
+ * 실제 대상 t (-1 = 안 함, 0..count-1) -> 가린 값 0..count. kind 는 "act"|"vote", n 은 몇 번째 밤·낮.
+ */
+const maskOf = (kind, seed, name, n, count) => fnv1a(`${kind}|${seed}|${name}|${n}`) % (count + 1);
+function maskTarget(kind, seed, name, n, count, t) {
+  return (t + 1 + maskOf(kind, seed, name, n, count)) % (count + 1);
+}
+/** 가린 값 -> 실제 대상. 범위 밖이면 null */
+function unmaskTarget(kind, seed, name, n, count, v) {
+  if (!Number.isInteger(v) || v < 0 || v > count) return null;
+  return ((v - maskOf(kind, seed, name, n, count)) % (count + 1) + (count + 1)) % (count + 1) - 1;
+}
+
+/** 복구 코드 4자리 (D13). 그 이름의 주인 폰의 내 카드에만 보인다. 시드는 start 이벤트의 s */
+const recoveryCode = (seed, name) => String(fnv1a(`${seed}|${name}|rc`) % 10000).padStart(4, "0");
+/** 가져오기 요청에 싣는 확인값 h */
+const recoveryProof = (room, name, code) => fnv1a(`${room}|${name}|${code}`) % 10000;
+
+// 내장 직업 데이터 (데이터만, 코드 없음). 새 직업은 항목 하나를 늘리는 것이 원칙이다 (PLAN 5절).
+// id 는 링크에 실리므로 공개 후 바꾸지 않는다.
+const BUILTIN_ROLES = [
+  {
+    id: "mafia", released: true, team: "mafia", minPlayers: 4,
+    maxCount: (n) => Math.max(1, Math.floor(n / 3)),
+    knowsTeam: true,
+    night: { effect: "kill", target: "other-alive", shared: "mafia-kill", uses: Infinity, selfUses: 0, priority: 30, cancelIfKilled: false },
+    passives: [],
+    channel: { night: "mafia" },
+    text: { name: "마피아", short: "밤마다 한 명을 습격해요", nightPrompt: "오늘 밤 누구를 없앨까요?", nightDone: "습격할 사람을 정했어요" },
+  },
+  {
+    id: "doctor", released: true, team: "citizen", minPlayers: 5,
+    maxCount: (n) => Math.max(1, Math.floor(n / 4)),
+    knowsTeam: false,
+    night: { effect: "protect", target: "any-alive", shared: false, uses: Infinity, selfUses: 1, priority: 20, cancelIfKilled: false },
+    passives: [],
+    text: { name: "의사", short: "밤마다 한 명을 지켜요", nightPrompt: "오늘 밤 누구를 지킬까요?", nightDone: "지킬 사람을 정했어요" },
+  },
+  {
+    id: "police", released: true, team: "citizen", minPlayers: 4,
+    maxCount: (n) => Math.max(1, Math.floor(n / 4)),
+    knowsTeam: false,
+    night: { effect: "inspect", target: "other-alive", shared: false, uses: Infinity, selfUses: 0, priority: 40, cancelIfKilled: false },
+    passives: [],
+    text: { name: "경찰", short: "밤마다 한 명이 마피아인지 조사해요", nightPrompt: "오늘 밤 누구를 조사할까요?", nightDone: "조사할 사람을 정했어요" },
+  },
+  {
+    id: "reporter", released: true, team: "citizen", minPlayers: 7,
+    maxCount: 1,
+    knowsTeam: false,
+    night: { effect: "reveal", target: "other-alive", shared: false, uses: 1, selfUses: 0, priority: 50, cancelIfKilled: true },
+    passives: [],
+    text: { name: "기자", short: "게임에 한 번, 한 명의 직업을 기사로 알려요", nightPrompt: "누구의 직업을 기사로 낼까요? (한 번만)", nightDone: "취재할 사람을 정했어요" },
+  },
+  {
+    id: "citizen", released: true, team: "citizen", minPlayers: 4,
+    maxCount: 12,
+    knowsTeam: false,
+    night: null,
+    passives: [],
+    text: { name: "시민", short: "낮에 마피아를 찾아내요", nightPrompt: "오늘 밤 누구를 고를까요?", nightDone: "선택했어요" },
+  },
+];
+
+// 직업 레지스트리와 효과 부품 등록 표. 엔진은 직업 id 를 비교하지 않고 이 표의 속성만 읽는다 (PLAN 5절).
+
+const TEAMS = ["citizen", "mafia", "neutral"];
+const NIGHT_TARGETS = ["other-alive", "any-alive", "none"];
+const ROLE_ID_RE = /^[a-z][a-z0-9-]{1,15}$/;
+const MIN_ROOM = 4;
+const MAX_ROOM = 12;
+
+const roles = new Map();
+const effects = new Map();
+
+/** 모양만 검사한다 (효과 부품이 있는지는 validateRegistry 가 본다: 부품이 직업보다 늦게 등록될 수 있어서) */
+function checkRoleShape(role) {
+  if (!role || typeof role !== "object") return "직업 항목이 객체가 아니에요";
+  if (typeof role.id !== "string" || !ROLE_ID_RE.test(role.id)) return `직업 id 형식이 틀렸어요: ${role.id}`;
+  const id = role.id;
+  if (typeof role.released !== "boolean") return `${id}: released 가 참/거짓이어야 해요`;
+  if (!TEAMS.includes(role.team)) return `${id}: team 은 ${TEAMS.join("/")} 중 하나`;
+  if (role.appearsAs !== undefined && !TEAMS.includes(role.appearsAs)) return `${id}: appearsAs 값이 틀렸어요`;
+  if (!Number.isInteger(role.minPlayers) || role.minPlayers < MIN_ROOM || role.minPlayers > MAX_ROOM) return `${id}: minPlayers 는 ${MIN_ROOM}~${MAX_ROOM}`;
+  if (!(typeof role.maxCount === "function" || typeof role.maxCount === "number")) return `${id}: maxCount 는 숫자나 함수`;
+  if (!role.text || typeof role.text.name !== "string" || !role.text.name) return `${id}: text.name 이 필요해요`;
+  if (role.passives !== undefined && !Array.isArray(role.passives)) return `${id}: passives 는 배열`;
+  const n = role.night;
+  if (n !== null && n !== undefined) {
+    if (typeof n.effect !== "string") return `${id}: night.effect 가 필요해요`;
+    if (!NIGHT_TARGETS.includes(n.target)) return `${id}: night.target 은 ${NIGHT_TARGETS.join("/")} 중 하나`;
+    if (typeof n.priority !== "number") return `${id}: night.priority 가 숫자여야 해요`;
+    if (!(n.uses === Infinity || (Number.isInteger(n.uses) && n.uses > 0))) return `${id}: night.uses 는 양의 정수나 Infinity`;
+    if (n.shared !== undefined && n.shared !== false && typeof n.shared !== "string") return `${id}: night.shared 는 문자열이나 false`;
+  }
+  return "";
+}
+
+function registerRole(role) {
+  const err = checkRoleShape(role);
+  if (err) throw new Error(err);
+  if (roles.has(role.id)) throw new Error(`이미 있는 직업 id: ${role.id}`);
+  roles.set(role.id, role);
+  return role;
+}
+/** 테스트가 등록한 직업을 치울 때 쓴다 */
+function unregisterRole(id) { return roles.delete(id); }
+const getRole = (id) => roles.get(id) || null;
+const hasRole = (id) => roles.has(id);
+const listRoles = () => [...roles.values()];
+const listReleased = () => listRoles().filter((r) => r.released);
+
+function registerEffect(id, def) {
+  if (typeof id !== "string" || !id) throw new Error("효과 id 가 필요해요");
+  if (effects.has(id)) throw new Error(`이미 있는 효과 부품: ${id}`);
+  if (!def || typeof def !== "object") throw new Error(`효과 부품 ${id}: 정의가 필요해요`);
+  effects.set(id, def);
+  return def;
+}
+const getEffect = (id) => effects.get(id) || null;
+const listEffectIds = () => [...effects.keys()];
+function unregisterEffect(id) { return effects.delete(id); }
+
+const maxCountOf = (role, n) => (typeof role.maxCount === "function" ? role.maxCount(n) : role.maxCount);
+
+/** 부팅·테스트에서 도는 전체 검사. 어기면 던진다 (조용히 무시하지 않는다). onlyIds 를 주면 그 직업만 본다 */
+function validateRegistry(onlyIds) {
+  const seen = new Set();
+  for (const role of roles.values()) {
+    if (onlyIds && !onlyIds.includes(role.id)) continue;
+    const err = checkRoleShape(role);
+    if (err) throw new Error(err);
+    if (seen.has(role.id)) throw new Error(`중복 직업 id: ${role.id}`);
+    seen.add(role.id);
+    if (role.night && !effects.has(role.night.effect)) throw new Error(`${role.id}: 등록되지 않은 효과 부품 ${role.night.effect}`);
+    for (const p of role.passives || []) {
+      if (!p || typeof p.type !== "string" || !effects.has(p.type)) throw new Error(`${role.id}: 등록되지 않은 passive 부품 ${p && p.type}`);
+      if (p.announce !== undefined && typeof role.text[p.announce] !== "function") throw new Error(`${role.id}: passive announce 문구 ${p.announce} 가 text 에 없어요`);
+    }
+  }
+  return true;
+}
+
+for (const r of BUILTIN_ROLES) registerRole(r);
+
+// 방 설정 모델·검증·기본값·인원별 추천표 (순수). PLAN 6절.
+
+
+const SETTINGS_V = 1;
+/** 화면이 쓰는 이름(roleCounts)으로 설정 객체를 만든다. 화면 코드는 저장 형식의 키 이름을 직접 다루지 않는다 */
+function makeSettings({ room, cv, names, roleCounts, time, opts }) {
+  return { v: SETTINGS_V, room, cv, names, roles: roleCounts, time, opts };
+}
+const MIN_PLAYERS = MIN_ROOM;
+const MAX_PLAYERS = MAX_ROOM;
+const TIME_LIMITS = {
+  night: { min: 20, max: 120, step: 5, def: 45 },
+  day: { min: 45, max: 360, step: 5, def: 150 },
+};
+const REVEAL_MODES = ["role", "team", "none"];
+const OPTION_DEFAULTS = { announceSave: true, revealOnDeath: "role", noise: true, deadSeeAll: false };
+const OPTION_KEYS = Object.keys(OPTION_DEFAULTS);
+const TOP_KEYS = ["v", "room", "cv", "names", "roles", "time", "opts"];
+const ROOM_RE = /^[A-Za-z0-9]{6}$/;
+
+/** 인원별 기본 직업 (6.3). 시민은 나머지라 넣지 않는다 */
+const BASE_PRESET = {
+  4: { mafia: 1, police: 1 },
+  5: { mafia: 1, police: 1, doctor: 1 },
+  6: { mafia: 1, police: 1, doctor: 1 },
+  7: { mafia: 2, police: 1, doctor: 1, reporter: 1 },
+  8: { mafia: 2, police: 1, doctor: 1, reporter: 1 },
+  9: { mafia: 2, police: 1, doctor: 1, reporter: 1 },
+  10: { mafia: 3, police: 1, doctor: 1, reporter: 1 },
+  11: { mafia: 3, police: 1, doctor: 1, reporter: 1 },
+  12: { mafia: 3, police: 1, doctor: 1, reporter: 1 },
+};
+
+/** 인원 n 의 추천 직업. 공개된 직업 중 preset 필드를 가진 것(군인 등)은 시민 자리를 대신한다 */
+function presetFor(n) {
+  if (!Number.isInteger(n) || n < MIN_PLAYERS || n > MAX_PLAYERS) throw new Error("인원은 4~12명");
+  const roles = { ...BASE_PRESET[n] };
+  for (const r of listReleased()) {
+    if (r.preset && n >= r.preset.fromPlayers) roles[r.id] = r.preset.count;
+  }
+  return roles;
+}
+
+const citizenCount = (s) => s.names.length - Object.values(s.roles).reduce((a, b) => a + b, 0);
+
+/** 방 번호·이름으로 기본 설정을 만든다 (방 번호는 만든 폰이 crypto 로 뽑아서 준다) */
+function defaultSettings(room, names) {
+  return {
+    v: SETTINGS_V, room, cv: 1, names: names.slice(),
+    roles: presetFor(names.length),
+    time: { night: TIME_LIMITS.night.def, day: TIME_LIMITS.day.def },
+    opts: { ...OPTION_DEFAULTS },
+  };
+}
+
+const bad = (error, code = "bad") => ({ ok: false, error, code });
+
+/**
+ * 설정 검증. 성공 {ok:true}, 실패 {ok:false, code, error(사람이 읽는 한국어 한 줄)}.
+ * code: "bad"(값이 틀림) | "version"(더 새로운 버전이 만든 설정: 모르는 직업·옵션·버전)
+ * opts2.allowUnreleased: 아직 공개 안 한 직업도 허용 (테스트·확장 증거용)
+ */
+function validateSettings(s, opts2 = {}) {
+  if (!s || typeof s !== "object" || Array.isArray(s)) return bad("설정이 올바르지 않아요");
+  if (s.v !== SETTINGS_V) return bad("더 새로운 버전으로 만든 방이에요", "version");
+  for (const k of Object.keys(s)) if (!TOP_KEYS.includes(k)) return bad(`알 수 없는 설정 항목이에요: ${k}`);
+  if (typeof s.room !== "string" || !ROOM_RE.test(s.room)) return bad("방 번호가 올바르지 않아요");
+  if (!Number.isInteger(s.cv) || s.cv < 1 || s.cv > 99) return bad("설정 버전은 1~99예요");
+
+  const names = s.names;
+  if (!Array.isArray(names)) return bad("참가자 이름이 필요해요");
+  if (names.length < MIN_PLAYERS || names.length > MAX_PLAYERS) return bad(`참가자는 ${MIN_PLAYERS}~${MAX_PLAYERS}명이어야 해요`);
+  for (const x of names) {
+    if (typeof x !== "string" || x === "") return bad("이름이 비어 있어요");
+    if (cleanName(x) !== x) return bad(`이름에 쓸 수 없는 글자가 있어요: ${x}`);
+    if (byteLen(x) > NAME_BYTES) return bad(`이름이 너무 길어요: ${x}`);
+  }
+  if (new Set(names).size !== names.length) return bad("같은 이름이 있어요");
+  if (byteLen(names.join("")) > NAMES_BYTES) return bad("이름이 전체적으로 너무 길어요");
+
+  const t = s.time;
+  if (!t || typeof t !== "object" || Array.isArray(t)) return bad("시간 설정이 필요해요");
+  for (const k of Object.keys(t)) if (!(k in TIME_LIMITS)) return bad(`알 수 없는 시간 항목이에요: ${k}`);
+  for (const k of Object.keys(TIME_LIMITS)) {
+    const lim = TIME_LIMITS[k], label = k === "night" ? "밤" : "낮";
+    if (!Number.isInteger(t[k])) return bad(`${label} 시간이 필요해요`);
+    if (t[k] < lim.min || t[k] > lim.max) return bad(`${label} 시간은 ${lim.min}~${lim.max}초예요`);
+    if (t[k] % lim.step !== 0) return bad(`${label} 시간은 ${lim.step}초 단위예요`);
+  }
+
+  const o = s.opts;
+  if (!o || typeof o !== "object" || Array.isArray(o)) return bad("옵션이 필요해요");
+  for (const k of Object.keys(o)) if (!OPTION_KEYS.includes(k)) return bad(`알 수 없는 옵션이에요: ${k}`, "version");
+  for (const k of OPTION_KEYS) {
+    if (!(k in o)) return bad(`옵션 ${k} 이 빠졌어요`);
+    if (k === "revealOnDeath") { if (!REVEAL_MODES.includes(o[k])) return bad("죽은 사람 공개 방식이 올바르지 않아요"); }
+    else if (typeof o[k] !== "boolean") return bad(`옵션 ${k} 은 켬/끔이어야 해요`);
+  }
+
+  const r = s.roles;
+  if (!r || typeof r !== "object" || Array.isArray(r)) return bad("직업 구성이 필요해요");
+  let sum = 0;
+  for (const id of Object.keys(r)) {
+    if (id === "citizen") return bad("시민은 직접 정하지 않아요. 남는 자리가 시민이에요");
+    if (!hasRole(id)) return bad(`모르는 직업이에요: ${id}`, "version");
+    const role = getRole(id);
+    if (!role.released && !opts2.allowUnreleased) return bad(`아직 쓸 수 없는 직업이에요: ${role.text.name}`, "version");
+    const c = r[id];
+    if (!Number.isInteger(c) || c < 0) return bad(`${role.text.name} 인원이 올바르지 않아요`);
+    if (c > 0 && names.length < role.minPlayers) return bad(`${role.text.name} 은(는) ${role.minPlayers}명부터 넣을 수 있어요`);
+    if (c > maxCountOf(role, names.length)) return bad(`${role.text.name} 은(는) 이 인원에서 최대 ${maxCountOf(role, names.length)}명이에요`);
+    sum += c;
+  }
+  if (sum > names.length) return bad("직업 인원이 참가자보다 많아요");
+  const mafia = Object.entries(r).reduce((a, [id, c]) => a + (getRole(id).team === "mafia" ? c : 0), 0);
+  if (mafia < 1) return bad("마피아가 한 명은 있어야 해요");
+  if (mafia * 2 >= names.length) return bad("마피아는 참가자의 절반보다 적어야 해요");
+  return { ok: true };
+}
+
+/** 방 만들기 화면의 직업 칸: 공개된 직업(시민 제외)의 이름·설명·인원 상한. 화면이 레지스트리를 직접 읽지 않게 여기서 건넨다 */
+function roleChoices(n) {
+  return listReleased().filter((r) => r.id !== "citizen").map((r) => ({
+    id: r.id, name: r.text.name, short: r.text.short || "", team: r.team,
+    min: r.minPlayers, max: Math.min(maxCountOf(r, n), n), allowed: n >= r.minPlayers,
+  }));
+}
+/** 직업 id -> 한국어 이름 (설정 요약용). 모르면 id 그대로 */
+const roleNameOf = (id) => (hasRole(id) ? getRole(id).text.name : id);
+
+
+// 설정 <-> 코드/링크 (순수, DOM 없음)
+// 토큰: MAF1.<base64url(utf8("room~cv~night~day~optsBits~roles~names"))><체크섬3자>
+// 링크: <주소>#MAF1-d<본문 이스케이프>-e   (영문·숫자·하이픈만, 끝 "-e" 는 종결자)
+
+const SUPPORTED_CODEC = [1];
+const TOKEN_PREFIX = "MAF1.";
+const INPUT_MAX = 20000;
+/** 링크 해시(토큰 이스케이프 + "-e") 길이 상한. 상한을 넘는 조합은 checkSettingsForLink 가 사람이 읽는 오류로 막는다 (tests/codec.test) */
+const LINK_MAX = 340;
+
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+function b64e(bytes) {
+  let o = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const n = (bytes[i] << 16) | ((bytes[i + 1] || 0) << 8) | (bytes[i + 2] || 0);
+    o += B64[(n >> 18) & 63] + B64[(n >> 12) & 63];
+    if (i + 1 < bytes.length) o += B64[(n >> 6) & 63];
+    if (i + 2 < bytes.length) o += B64[n & 63];
+  }
+  return o;
+}
+
+function b64d(s) {
+  if (s.length % 4 === 1) return null;
+  const out = [];
+  let buf = 0, bits = 0;
+  for (const ch of s) {
+    const v = B64.indexOf(ch);
+    if (v < 0) return null;
+    buf = (buf << 6) | v;
+    bits += 6;
+    if (bits >= 8) { bits -= 8; out.push((buf >> bits) & 255); buf &= (1 << bits) - 1; }
+  }
+  return Uint8Array.from(out);
+}
+
+function checksum(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  h >>>= 0;
+  return B64[(h >> 12) & 63] + B64[(h >> 6) & 63] + B64[h & 63];
+}
+
+/** 토큰 -> 링크용(영문·숫자·하이픈만): "-"->"--", "_"->"-u", "."->"-d" */
+function toLinkToken(token) {
+  return String(token).replace(/[-_.]/g, (c) => (c === "-" ? "--" : c === "_" ? "-u" : "-d"));
+}
+
+/** 링크용 -> 토큰. 모르는 이스케이프("-e" 종결자 포함)나 다른 글자에서 멈춘다 */
+function fromLinkToken(link) {
+  const s = String(link ?? "");
+  let o = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c !== "-") { if (!/[A-Za-z0-9]/.test(c)) break; o += c; continue; }
+    const n = s[i + 1];
+    if (n === "-") o += "-"; else if (n === "u") o += "_"; else if (n === "d") o += "."; else break;
+    i++;
+  }
+  return o;
+}
+
+/** 주소의 hash/search 에서 게임 토큰만 뽑는다 (예외 없음). 없으면 "" */
+function tokenFromLocation(hash, search) {
+  const src = String(hash ?? "") + " " + String(search ?? "");
+  const m = /MAF\d+\.[A-Za-z0-9_-]+/.exec(src);
+  if (m) return m[0];
+  const l = /MAF\d+-d[A-Za-z0-9-]*/.exec(src);
+  return l ? fromLinkToken(l[0]) : "";
+}
+
+// 옵션 비트: 0 announceSave, 1 noise, 2 deadSeeAll, 3~4 revealOnDeath(0 role,1 team,2 none)
+function optsToBits(o) {
+  return (o.announceSave ? 1 : 0) | (o.noise ? 2 : 0) | (o.deadSeeAll ? 4 : 0) | (REVEAL_MODES.indexOf(o.revealOnDeath) << 3);
+}
+/** 비트 -> 옵션. 모르는 비트가 있으면 null (더 새로운 버전) */
+function bitsToOpts(bits) {
+  if (!Number.isInteger(bits) || bits < 0 || bits > 31) return null;
+  const mode = (bits >> 3) & 3;
+  if (mode >= REVEAL_MODES.length) return null;
+  return { ...OPTION_DEFAULTS, announceSave: !!(bits & 1), noise: !!(bits & 2), deadSeeAll: !!(bits & 4), revealOnDeath: REVEAL_MODES[mode] };
+}
+
+const rolesToText = (roles) => Object.keys(roles).filter((id) => roles[id] > 0).sort().map((id) => `${id}:${roles[id]}`).join(",");
+const rawOf = (s) => [s.room, s.cv, s.time.night, s.time.day, optsToBits(s.opts), rolesToText(s.roles), s.names.join("|")].join("~");
+function tokenOf(s) {
+  const body = b64e(new TextEncoder().encode(rawOf(s)));
+  return TOKEN_PREFIX + body + checksum(body);
+}
+/** 링크 해시 길이 (검증 없음) */
+const linkLength = (s) => toLinkToken(tokenOf(s)).length + 2;
+
+/**
+ * 설정이 올바르고 링크 길이도 상한 안인지 한 번에 본다. 화면(방 만들기·설정 저장)은 validateSettings 대신 이것만 쓴다.
+ * 실패 {ok:false, code, error(사람이 읽는 한 줄)}. 길이 초과는 code "link". 던지지 않는다.
+ */
+function checkSettingsForLink(s, o) {
+  const v = validateSettings(s, o);
+  if (!v.ok) return v;
+  if (linkLength(s) > LINK_MAX) return { ok: false, code: "link", error: "이름이나 직업 구성이 길어서 초대 링크를 만들 수 없어요. 이름을 줄여 주세요" };
+  return { ok: true };
+}
+/** 설정이 올바르고 링크 길이가 상한 안이면 true */
+const validForLink = (s, o) => checkSettingsForLink(s, o).ok;
+
+/** 설정 -> "MAF1.xxxx" (잘못된 입력이면 throw) */
+function encodeSettings(s, o) {
+  const v = validateSettings(s, o);
+  if (!v.ok) throw new Error("invalid settings: " + v.error);
+  if (linkLength(s) > LINK_MAX) throw new Error("설정이 너무 길어요");
+  return tokenOf(s);
+}
+
+function decodeBody(body, o) {
+  if (body.length < 8) return { err: "broken" };
+  const data = body.slice(0, -3);
+  if (checksum(data) !== body.slice(-3)) return { err: "broken" };
+  const bytes = b64d(data);
+  if (!bytes) return { err: "broken" };
+  let raw;
+  try { raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return { err: "broken" }; }
+  const p = raw.split("~");
+  if (p.length !== 7) return { err: "broken" };
+  if (![1, 2, 3, 4].every((i) => /^[0-9]+$/.test(p[i]))) return { err: "broken" };
+  const opts = bitsToOpts(Number(p[4]));
+  if (!opts) return { err: "version" };
+  const roles = {};
+  if (p[5] !== "") {
+    for (const part of p[5].split(",")) {
+      const m = /^([a-z][a-z0-9-]{1,15}):(\d{1,2})$/.exec(part);
+      if (!m || m[1] in roles) return { err: "broken" };
+      roles[m[1]] = Number(m[2]);
+    }
+  }
+  const s = { v: SETTINGS_V, room: p[0], cv: Number(p[1]), names: p[6].split("|"), roles, time: { night: Number(p[2]), day: Number(p[3]) }, opts };
+  const v = validateSettings(s, o);
+  if (!v.ok) return { err: v.code === "version" ? "version" : "broken" };
+  if (linkLength(s) > LINK_MAX) return { err: "broken" };
+  return { settings: s };
+}
+
+/** 본문 후보(tight)를 먼저, 안 되면 공백을 걷어낸 글(compact)을 줄여 가며 푼다 */
+function tryBodies(tight, compact, o) {
+  const first = decodeBody(tight, o);
+  if (first.settings) return { ok: true, settings: first.settings, token: TOKEN_PREFIX + tight };
+  let err = first.err;
+  for (let len = Math.min(compact.length, 700); len >= 8; len--) {
+    const body = compact.slice(0, len);
+    const r = decodeBody(body, o);
+    if (r.settings) return { ok: true, settings: r.settings, token: TOKEN_PREFIX + body };
+    if (r.err === "version") err = "version";
+  }
+  return { ok: false, err };
+}
+
+/**
+ * 임의의 텍스트(메시지 통째, URL, 잡담 섞임)에서 설정을 찾는다. 여러 개면 맨 마지막(가장 최근) 유효한 것을 고른다.
+ * 성공: {ok:true, settings, token}  실패: {ok:false, error:"none"|"version"|"broken"}
+ *   version = 더 새로운 버전이 만든 방(모르는 접두·직업·옵션)  broken = 링크가 잘못됨
+ */
+function decodeSettings(text, o) {
+  const src = String(text ?? "").slice(0, INPUT_MAX);
+  const starts = [...src.matchAll(/MAF(\d+)(\.|-d)/g)].slice(-200);
+  let broken = false, version = false;
+  for (let i = starts.length - 1; i >= 0; i--) {
+    const m = starts[i];
+    if (!SUPPORTED_CODEC.includes(Number(m[1]))) { version = true; continue; }
+    const seg = src.slice(m.index + m[0].length, i + 1 < starts.length ? starts[i + 1].index : src.length);
+    let r;
+    if (m[2] === ".") r = tryBodies(/^[A-Za-z0-9_-]*/.exec(seg)[0], /^[A-Za-z0-9_\-\s]*/.exec(seg)[0].replace(/\s+/g, ""), o);
+    else { const body = fromLinkToken(/^[A-Za-z0-9\-\s]*/.exec(seg)[0].replace(/\s+/g, "")); r = tryBodies(body, body, o); }
+    if (r.ok) return r;
+    if (r.err === "version") version = true; else broken = true;
+  }
+  return { ok: false, error: version ? "version" : broken ? "broken" : "none" };
+}
+
+/** 링크: 끝에 종결자 -e. 마지막 글자가 하이픈이어서 메신저가 떼어 내는 일을 막는다 */
+function buildLink(base, s, o) {
+  return `${String(base).split("#")[0]}#${toLinkToken(encodeSettings(s, o))}-e`;
+}
+
+
+// 직업 배정 (순수, 결정적). 같은 (시드, 이름들, 설정) 이면 모든 폰에서 같은 결과여야 한다 (고정 벡터 테스트가 잠근다).
+
+/** 직업 id 목록(이름 순서와 같은 길이). 방식을 바꾸면 진행 중인 판이 깨진다: ENGINE_V 를 올릴 것 */
+function assignRoles(seed, settings) {
+  const deck = [];
+  for (const id of Object.keys(settings.roles).sort()) for (let i = 0; i < settings.roles[id]; i++) deck.push(id);
+  while (deck.length < settings.names.length) deck.push("citizen");
+  if (deck.length > settings.names.length) throw new Error("직업이 인원보다 많아요");
+  return shuffleSeeded(deck, streamOf("assign", seed, settings.names));
+}
+
+// 효과 부품 (순수). 직업 데이터의 night.effect / passives[].type 이 이 이름을 가리킨다. 새 능력은 직업이 아니라 부품을 늘린다 (PLAN 5.1).
+// 부품의 정의: { priority(참고용), run(ctx, act) } 또는 passive 부품 { passive:true, init(st, pas)(시작 status 채우기), onHit(ctx, target, pas, against) → 막았으면 true }.
+//   ctx = night.js 가 만든 "초안": { names, roles, alive, status, opts, blocked, protectedSet, deaths, saved, armorHits, reveals, inspections, reports, visits }
+//   act = { by:[행동한 사람 번호들], target:번호, effect, shared }
+
+const EFFECT_PRIORITY = { block: 10, protect: 20, kill: 30, inspect: 40, reveal: 50 };
+
+const teamSeenAs = (ctx, i) => { const r = getRole(ctx.roles[i]); return r.appearsAs || r.team; };
+
+const BUILTIN_EFFECTS = {
+  block: {
+    priority: 10,
+    run(ctx, act) { ctx.blocked.add(act.target); },
+  },
+  protect: {
+    priority: 20,
+    run(ctx, act) { ctx.protectedSet.add(act.target); },
+  },
+  kill: {
+    priority: 30,
+    /** 같은 묶음(night.shared) 동료를 대상으로 못 한다 (마피아끼리 죽이지 않는다). 표시가 없는 효과는 동료를 대상으로 할 수 있다 */
+    noMateTarget: true,
+    run(ctx, act) {
+      const t = act.target;
+      if (ctx.protectedSet.has(t)) { ctx.saved.push(t); return; }
+      const role = getRole(ctx.roles[t]);
+      for (const pas of role.passives || []) {
+        const def = ctx.effectOf(pas.type);
+        if (def && def.passive && def.onHit && def.onHit(ctx, t, pas, "kill")) return;
+      }
+      ctx.deaths.add(t);
+    },
+  },
+  inspect: {
+    priority: 40,
+    run(ctx, act) {
+      for (const by of act.by) ctx.inspections.push({ by, target: act.target, result: teamSeenAs(ctx, act.target) === "mafia" ? "mafia" : "notMafia" });
+    },
+  },
+  reveal: {
+    priority: 50,
+    run(ctx, act) {
+      for (const by of act.by) ctx.reveals.push({ by, target: act.target, roleId: ctx.roles[act.target] });
+    },
+  },
+  armor: {
+    passive: true,
+    /** 시작 상태: 남은 횟수를 status.armor 에 더한다 */
+    init(st, pas) { st.armor = (st.armor || 0) + (pas.hits || 1); },
+    /** 상시 효과: 습격으로 죽을 때 hits 번 버틴다. 남은 횟수는 status[이름].armor */
+    onHit(ctx, target, pas, against) {
+      if (against !== (pas.against || "kill")) return false;
+      const st = ctx.status[ctx.names[target]];
+      if (!st || !(st.armor > 0)) return false;
+      st.armor -= 1;
+      ctx.armorHits.push({ target, key: pas.announce || null, roleId: ctx.roles[target] });
+      return true;
+    },
+  },
+};
+
+function registerBuiltinEffects() {
+  for (const id of Object.keys(BUILTIN_EFFECTS)) registerEffect(id, BUILTIN_EFFECTS[id]);
+}
+registerBuiltinEffects();
+
+// 밤 해결 (순수). 엔진은 직업 id 를 비교하지 않고 직업 데이터의 속성(night.effect·priority·shared·passives)만 읽는다 (PLAN 5.3).
+// 부품 등록 (부수 효과 import. 게임 2 빌드의 strip 정규식은 줄 끝 주석을 허용하지 않으므로 주석은 윗줄에 둔다)
+
+
+/** 시작 상태: 이름별 status. passive 부품이 init(st, pas) 를 가졌으면 그것이 시작 값을 채운다 (armor 의 남은 횟수 등) */
+function initStatus(names, roles) {
+  const status = {};
+  names.forEach((n, i) => {
+    const st = {};
+    for (const p of getRole(roles[i]).passives || []) {
+      const def = getEffect(p.type);
+      if (def && def.init) def.init(st, p);
+    }
+    status[n] = st;
+  });
+  return status;
+}
+
+/**
+ * 마피아 팀 표 집계 (묶음 키 같은 사람들). votes = [{p, t}] (t>=0 만 센다).
+ * 최다 득표가 하나면 그 대상. 동점이면 동점 대상을 고른 사람 중 번호가 가장 앞인 사람(우두머리)의 선택 (N8).
+ * 반환 {target(-1=없음), counts:{번호:표}, tied:[대상...], by:"majority"|"boss"|"none", boss: 결정한 사람 번호|-1}
+ */
+function tallyShared(votes) {
+  const counts = {};
+  for (const v of votes) if (v.t >= 0) counts[v.t] = (counts[v.t] || 0) + 1;
+  const keys = Object.keys(counts).map(Number);
+  if (!keys.length) return { target: -1, counts, tied: [], by: "none", boss: -1 };
+  const top = Math.max(...Object.values(counts));
+  const tied = keys.filter((k) => counts[k] === top).sort((a, b) => a - b);
+  if (tied.length === 1) return { target: tied[0], counts, tied, by: "majority", boss: -1 };
+  const ordered = votes.filter((v) => tied.includes(v.t)).sort((a, b) => a.p - b.p);
+  return { target: ordered[0].t, counts, tied, by: "boss", boss: ordered[0].p };
+}
+
+/**
+ * 두 사람이 같은 묶음(night.shared + effect)에 속하고, 그 효과가 동료를 대상으로 못 하게 표시(noMateTarget)되어 있는가.
+ * 지금은 습격(kill)만 표시되어 마피아끼리 서로를 노릴 수 없다 (같은 편의 습격 표는 '안 함'). 표시 없는 효과는 같은 묶음 동료도 대상으로 한다.
+ */
+function sameShared(roles, a, b) {
+  const x = getRole(roles[a]), y = getRole(roles[b]);
+  const nx = x && x.night, ny = y && y.night;
+  if (!(nx && ny && nx.shared && nx.shared === ny.shared && nx.effect === ny.effect)) return false;
+  const def = getEffect(nx.effect);
+  return !!(def && def.noMateTarget);
+}
+
+/** 이 행동(p -> t)이 지금 상태에서 규칙에 맞는가. 직업에 그 행동이 없거나 규칙에 어긋나면 false (N6) */
+function actionValid(state, p, t) {
+  const { roles, alive, status } = state;
+  if (!alive[p]) return false;
+  const role = getRole(roles[p]);
+  const night = role && role.night;
+  if (!night) return false;
+  const st = (status && status[state.names[p]]) || {};
+  if ((st.used || 0) >= night.uses) return false;
+  if (t === -1) return true;
+  if (night.target === "none") return true;
+  if (!Number.isInteger(t) || t < 0 || t >= roles.length || !alive[t]) return false;
+  if (t === p) {
+    if (night.target === "other-alive") return false;
+    return (st.selfUsed || 0) < (night.selfUses || 0);
+  }
+  return true;
+}
+
+/**
+ * 한 밤을 해결한다.
+ * state = { names, roles(직업 id 배열), alive(참/거짓 배열), status(이름별), opts }
+ * actions = [{p, t}]  사람당 마지막 유효 제출 하나. 그 사람의 직업에 행동이 없거나 규칙에 어긋나면 효과 없이 버린다 (N6, noise 도 여기로)
+ */
+function resolveNight(state, actions) {
+  const { names, roles, alive } = state;
+  const status = {};
+  for (const n of names) status[n] = { ...((state.status && state.status[n]) || {}) };
+  const ctx = {
+    names, roles, alive, status, opts: state.opts || {},
+    blocked: new Set(), protectedSet: new Set(), deaths: new Set(), saved: [], armorHits: [], reveals: [], inspections: [], reports: [], visits: [],
+    effectOf: getEffect,
+  };
+
+  // 1. 유효한 행동을 모은다 (살아 있는 직업, 사용 횟수·대상 규칙 안)
+  const byP = new Map();
+  for (const a of actions) byP.set(a.p, a);
+  const valid = [];
+  for (const [p, a] of [...byP.entries()].sort((x, y) => x[0] - y[0])) {
+    if (!actionValid({ ...state, status }, p, a.t)) continue;
+    // 같은 묶음 동료를 노린 표는 '안 함'으로 친다 (엔진 단독으로도 마피아끼리 죽이지 않는다)
+    const mate = Number.isInteger(a.t) && a.t >= 0 && a.t < roles.length && a.t !== p && sameShared(roles, p, a.t);
+    valid.push({ p, t: mate ? -1 : a.t, role: getRole(roles[p]) });
+  }
+
+  // 2. 단위로 묶는다: 혼자 하는 행동 / 묶음 키(shared)가 같은 사람들의 한 행동
+  const units = [];
+  const groups = new Map();
+  for (const v of valid) {
+    const n = v.role.night;
+    if (n.shared) {
+      const key = n.effect + "|" + n.shared;
+      if (!groups.has(key)) { const u = { effect: n.effect, shared: n.shared, priority: n.priority, members: [], order: v.p }; groups.set(key, u); units.push(u); }
+      groups.get(key).members.push(v);
+    } else units.push({ effect: n.effect, shared: null, priority: n.priority, members: [v], order: v.p });
+  }
+  units.sort((a, b) => a.priority - b.priority || a.order - b.order);
+
+  // 3. 우선순위 순서로 부품에 넘긴다
+  const executed = []; // 효과가 실제로 일어난 (사람, 대상): 사용 횟수 계산용
+  for (const u of units) {
+    const members = u.members.filter((m) => !ctx.blocked.has(m.p));
+    if (!members.length) continue;
+    const def = getEffect(u.effect);
+    if (!def || !def.run) throw new Error("등록되지 않은 효과 부품: " + u.effect);
+    let target, by;
+    if (u.shared) {
+      const tally = tallyShared(members.map((m) => ({ p: m.p, t: m.t })));
+      target = tally.target; by = members.filter((m) => m.t >= 0).map((m) => m.p);
+    } else { target = members[0].t; by = [members[0].p]; }
+    const noTarget = members[0].role.night.target === "none"; // 대상 없는 행동 (후속 직업용)
+    if (!noTarget && target === -1) continue; // 아무도 안 골랐다 = 기권
+    for (const m of members) if (noTarget || m.t >= 0) executed.push({ p: m.p, t: m.t });
+    ctx.visits.push({ by: by.slice(), target, effect: u.effect });
+    def.run(ctx, { by, target, effect: u.effect, shared: u.shared });
+  }
+
+  // 4. 사용 횟수 갱신
+  for (const e of executed) {
+    const st = status[names[e.p]];
+    st.used = (st.used || 0) + 1;
+    if (e.t === e.p) st.selfUsed = (st.selfUsed || 0) + 1;
+  }
+
+  // 5. 그날 밤 죽으면 없던 일이 되는 행동 (기자)
+  const reveals = ctx.reveals.filter((r) => !(ctx.deaths.has(r.by) && getRole(roles[r.by]).night.cancelIfKilled));
+
+  // 6. 발표 줄 (구조만. 한국어 문장은 화면 몫이고, 직업 데이터에 문구 함수가 있으면 그것을 쓴다)
+  const deaths = [...ctx.deaths].sort((a, b) => a - b);
+  const reports = [];
+  for (const t of deaths) reports.push({ type: "death", target: t, roleId: roles[t] });
+  if (ctx.saved.length && ctx.opts.announceSave !== false) reports.push({ type: "saved", targets: ctx.saved.slice() });
+  for (const h of ctx.armorHits) {
+    const fn = h.key && getRole(h.roleId).text[h.key];
+    reports.push({ type: "armor", target: h.target, roleId: h.roleId, text: typeof fn === "function" ? fn(names[h.target]) : null });
+  }
+  for (const r of reveals) reports.push({ type: "reveal", target: r.target, roleId: r.roleId });
+
+  return { deaths, saved: ctx.saved.slice(), armorHits: ctx.armorHits.map((h) => h.target), reveals, inspections: ctx.inspections.slice(), reports, visits: ctx.visits, status };
+}
+
+// 낮 투표 집계 (순수). 직업 id 를 보지 않는다.
+/**
+ * alive: 참/거짓 배열, votes: 번호별 마지막 투표 (undefined=안 냄, -1=기권, 번호=그 사람).
+ * 죽은 사람의 표, 죽은 사람·자기 자신에게 던진 표는 기권으로 센다.
+ * 반환 {executed(번호|null), counts:[번호별 득표], top, tie, abstain}  최다 득표가 하나일 때만 처형, 동점·0표는 처형 없음.
+ */
+function tallyVotes(alive, votes) {
+  const counts = alive.map(() => 0);
+  let abstain = 0;
+  alive.forEach((isAlive, p) => {
+    if (!isAlive) return;
+    const t = votes[p];
+    if (Number.isInteger(t) && t >= 0 && t < alive.length && t !== p && alive[t]) counts[t] += 1;
+    else abstain += 1;
+  });
+  const top = Math.max(0, ...counts);
+  const leaders = counts.map((c, i) => (c === top && top > 0 ? i : -1)).filter((i) => i >= 0);
+  return { executed: leaders.length === 1 ? leaders[0] : null, counts, top, tie: leaders.length > 1, abstain };
+}
+
+// 단계 달력 (순수). 시각은 모두 "중계 시각 초"다. 아무도 단계를 넘기지 않고, start 이벤트의 시각 T0 + 설정 시간으로 모든 폰이 같은 창을 계산한다 (PLAN 7.2).
+const REVEAL_SEC = 15; // 역할 확인
+const DAWN_SEC = 8;    // 아침 발표
+const EXEC_SEC = 8;    // 처형 발표
+const GRACE_SEC = 1;   // 창이 닫힌 뒤에도 이 초까지 도착한 이벤트는 유효
+const LOCK_SEC = 2;    // 화면은 창 끝 2초 전부터 선택을 잠근다
+const WARN_SEC = 20;   // 낮 마감 20초 전 "투표 마감 임박" 띠
+const QUIET_LIMIT = 3; // 사망 없는 사이클이 이만큼 연속이면 무승부
+const NIGHT_VOTE_CHANGES = 3;
+const DAY_VOTE_CHANGES = 5;
+const KINDS = ["reveal", "night", "dawn", "day", "exec"];
+
+/** 판의 최대 진행 일수: 인원 + 3 (PLAN 7.7) */
+const maxDays = (playerCount) => playerCount + 3;
+
+/** 한 사이클(밤+아침+낮+처형)의 길이(초) */
+const cycleSec = (time) => time.night + DAWN_SEC + time.day + EXEC_SEC;
+
+/** 단계 창 [start, end) (초). kind 가 reveal 이면 n 은 무시한다. n = 몇 번째 날(1부터) */
+function windowOf(T0, time, n, kind) {
+  if (kind === "reveal") return { start: T0, end: T0 + REVEAL_SEC };
+  if (!Number.isInteger(n) || n < 1) throw new Error("n 은 1 이상의 정수");
+  const base = T0 + REVEAL_SEC + (n - 1) * cycleSec(time);
+  const len = { night: time.night, dawn: DAWN_SEC, day: time.day, exec: EXEC_SEC };
+  const order = ["night", "dawn", "day", "exec"];
+  const i = order.indexOf(kind);
+  if (i < 0) throw new Error("모르는 단계: " + kind);
+  let start = base;
+  for (let k = 0; k < i; k++) start += len[order[k]];
+  return { start, end: start + len[kind] };
+}
+
+/** 이 시각 t 가 창의 유효 범위(끝 + GRACE 전까지)인가 */
+const inWindow = (t, w) => t >= w.start && t < w.end + GRACE_SEC;
+
+/** 시각 t 의 단계. T0 전이면 null, 마지막 날 처형이 끝났으면 {kind:"over"} */
+function phaseAt(T0, time, playerCount, t) {
+  if (t < T0) return null;
+  const rv = windowOf(T0, time, 1, "reveal");
+  if (t < rv.end) return { kind: "reveal", n: 0, ...rv };
+  const days = maxDays(playerCount);
+  const rel = t - rv.end;
+  const cyc = cycleSec(time);
+  const n = Math.floor(rel / cyc) + 1;
+  if (n > days) return { kind: "over", n: days, start: windowOf(T0, time, days, "exec").end, end: Infinity };
+  for (const kind of ["night", "dawn", "day", "exec"]) {
+    const w = windowOf(T0, time, n, kind);
+    if (t < w.end) return { kind, n, ...w };
+  }
+  throw new Error("도달할 수 없음");
+}
+
+/** 낮에 "마감 임박" 띠를 보일 시각인가 */
+const voteWarning = (t, dayWindow) => t >= dayWindow.end - WARN_SEC && t < dayWindow.end;
+/** 화면이 선택을 잠글 시각인가 (판정과 무관, 화면용) */
+const isLocked = (t, w) => t >= w.end - LOCK_SEC;
+
+// 승리 판정 (순수). 팀 속성만 읽고 직업 id 를 비교하지 않는다. 승리 조건은 목록이라 항목을 늘려 중립 직업을 넣을 수 있다 (PLAN 5.6, 7.7).
+
+
+const countAlive = (roles, alive, pred) => roles.reduce((n, id, i) => n + (alive[i] && pred(getRole(id)) ? 1 : 0), 0);
+
+/** 승리 조건 목록: 앞에서부터 처음 맞는 것이 이긴다 */
+const WIN_CONDITIONS = [
+  { id: "none-alive", winner: "draw", test: (c) => c.alive === 0 },
+  { id: "mafia-gone", winner: "citizen", test: (c) => c.mafia === 0 },
+  { id: "mafia-majority", winner: "mafia", test: (c) => c.mafia >= c.others },
+];
+
+/**
+ * 판정. state = { roles, alive, completedDays(끝난 낮 수), quietStreak(사망 없는 사이클 연속 수), phase: "dawn"|"exec" }
+ * 반환 {over, winner: "citizen"|"mafia"|"draw"|null, reason}
+ * 무승부 규칙(날짜 상한·사망 없는 사이클 3번)은 한 사이클이 끝난 처형 뒤(phase "exec")에만 본다.
+ */
+function judge(state) {
+  const mafia = countAlive(state.roles, state.alive, (r) => r.team === "mafia");
+  const alive = countAlive(state.roles, state.alive, () => true);
+  const c = { mafia, others: alive - mafia, alive };
+  for (const w of WIN_CONDITIONS) if (w.test(c)) return { over: true, winner: w.winner, reason: w.id };
+  if (state.phase === "exec") {
+    if (state.completedDays >= maxDays(state.roles.length)) return { over: true, winner: "draw", reason: "max-days" };
+    if (state.quietStreak >= QUIET_LIMIT) return { over: true, winner: "draw", reason: "quiet" };
+  }
+  return { over: false, winner: null, reason: "" };
+}
+
+/** 사망 없는 사이클 연속 수 갱신: 그 밤에 죽은 사람이 없고 그 낮에 처형도 없으면 +1, 아니면 0 */
+const nextQuietStreak = (prev, nightDeaths, executed) => (nightDeaths === 0 && (executed === null || executed === undefined) ? prev + 1 : 0);
+
+// 이벤트 집합 -> 방 상태 (순수, 결정적). PLAN 7.5. 받은 항목의 집합만으로 결과가 정해진다: 도착 순서·중복·늦은 합류와 무관하다.
+// items = [{id, time(중계 시각 초), ev}]. nowMs 이후 시각의 항목은 세지 않고, 나머지를 (time, id) 로 정렬해 한 번 훑는다. 시계는 값(nowMs)으로 받는다.
+// 비밀: 이 상태에는 모든 직업이 들어 있다. 화면은 core/view.js 의 viewFor 를 거친 것만 보아야 한다.
+
+
+
+
+
+
+
+/** 시작·결과 상태가 아닌 "판이 진행 중"인가 (시각 t 기준) */
+function isPlayingAt(st, t) {
+  const g = st.game;
+  return !!g && !(g.over && t >= g.over.resultAt);
+}
+/** 지금 방장 기기: 진행 중이면 start 때 박제한 기기, 아니면 이름 목록 첫 사람의 주인 */
+function hostDevOf(st, t = st.nowSec) {
+  if (isPlayingAt(st, t)) return st.game.hostDev;
+  return st.owners[st.settings.names[0]];
+}
+function nameOfDev(st, dev) {
+  for (const n of Object.keys(st.owners)) if (st.owners[n] === dev) return n;
+  return null;
+}
+
+function adoptSettings(st, s, t) {
+  st.settings = s;
+  st.cv = s.cv;
+  for (const n of Object.keys(st.owners)) {
+    if (!s.names.includes(n)) { delete st.owners[n]; st.notices.push({ type: "released", name: n, time: t }); }
+  }
+}
+
+function newGame(g, T0, s, seed, e, hostDev) {
+  const roles = assignRoles(seed, s);
+  return {
+    g, T0, settings: s, names: s.names.slice(), seed, e, hostDev, roles,
+    alive: roles.map(() => true), status: initStatus(s.names, roles), quiet: 0, step: 0,
+    acts: {}, votes: {}, nights: {}, days: {}, over: null,
+  };
+}
+
+/** 창이 닫힌 뒤(끝 + GRACE)가 t 이전이 된 단계를 차례로 해결한다 */
+function advance(st, t) {
+  const g = st.game;
+  if (!g) return;
+  while (!g.over) {
+    const n = Math.floor(g.step / 2) + 1;
+    const kind = g.step % 2 === 0 ? "night" : "day";
+    const w = windowOf(g.T0, g.settings.time, n, kind);
+    if (t < w.end + GRACE_SEC) break;
+    if (kind === "night") resolveNightStep(g, n); else resolveDayStep(g, n);
+    g.step += 1;
+  }
+}
+
+function resolveNightStep(g, n) {
+  const actions = Object.entries(g.acts[n] || {}).map(([p, r]) => ({ p: Number(p), t: r.t }));
+  const res = resolveNight({ names: g.names, roles: g.roles, alive: g.alive, status: g.status, opts: g.settings.opts }, actions);
+  g.status = res.status;
+  for (const d of res.deaths) g.alive[d] = false;
+  g.nights[n] = { deaths: res.deaths, saved: res.saved, armorHits: res.armorHits, reveals: res.reveals, inspections: res.inspections, reports: res.reports, visits: res.visits };
+  const j = judge({ roles: g.roles, alive: g.alive, completedDays: n - 1, quietStreak: g.quiet, phase: "dawn" });
+  if (j.over) g.over = { winner: j.winner, reason: j.reason, at: "dawn", n, resultAt: windowOf(g.T0, g.settings.time, n, "dawn").end };
+}
+
+function resolveDayStep(g, n) {
+  const votes = [];
+  const rec = g.votes[n] || {};
+  for (const p of Object.keys(rec)) votes[Number(p)] = rec[p].t;
+  const tally = tallyVotes(g.alive, votes);
+  g.days[n] = { executed: tally.executed, counts: tally.counts, abstain: tally.abstain, tie: tally.tie };
+  if (tally.executed !== null) g.alive[tally.executed] = false;
+  g.quiet = nextQuietStreak(g.quiet, g.nights[n].deaths.length, tally.executed);
+  const j = judge({ roles: g.roles, alive: g.alive, completedDays: n, quietStreak: g.quiet, phase: "exec" });
+  if (j.over) g.over = { winner: j.winner, reason: j.reason, at: "exec", n, resultAt: windowOf(g.T0, g.settings.time, n, "exec").end };
+}
+
+/** 행동·투표 공통: 창 안인지, 변경 횟수 안인지 보고 마지막 값을 채택 */
+function submit(st, store, kindWin, limit, kindMask, ev, t) {
+  const g = st.game;
+  const p = g.names.indexOf(ev.a);
+  if (p < 0 || st.owners[ev.a] !== ev.d || !g.alive[p] || g.over) return;
+  if (ev.g !== g.g) return;
+  if (ev.n > g.names.length + 3) return;
+  if (!inWindow(t, windowOf(g.T0, g.settings.time, ev.n, kindWin))) return;
+  const tt = unmaskTarget(kindMask, g.seed, ev.a, ev.n, g.names.length, ev.t);
+  if (tt === null) return;
+  const day = store[ev.n] || (store[ev.n] = {});
+  const prev = day[p];
+  if (prev && prev.t === tt) return; // 같은 값 재전송은 변경 횟수에서 뺀다
+  if (prev && prev.c >= limit) return;
+  day[p] = { t: tt, c: (prev ? prev.c : 0) + 1, time: t };
+}
+
+function decodeFor(st, token) {
+  const r = decodeSettings(token);
+  if (!r.ok || r.settings.room !== st.room) return null;
+  if (r.settings.names[0] !== st.settings.names[0]) return null;
+  return r.settings;
+}
+
+function applyEvent(st, it, ev) {
+  const t = it.time;
+  const playing = isPlayingAt(st, t);
+  if (ev.k === "claim") {
+    const names = playing ? st.game.names : st.settings.names;
+    if (!names.includes(ev.a)) return;
+    const cur = st.owners[ev.a];
+    if (cur === ev.d) return;
+    const mine = nameOfDev(st, ev.d);
+    if (playing) {
+      if (mine) return; // 게임 중에는 이름을 바꾸지 않는다
+      if (cur !== undefined) {
+        if (!ev.f) return;
+        if (ev.h !== recoveryProof(st.room, ev.a, recoveryCode(st.game.seed, ev.a))) return; // 복구 코드 확인값 (D13)
+      }
+    } else if (cur !== undefined && !ev.f) return;
+    if (mine) delete st.owners[mine]; // (대기·결과) 한 기기는 이름 하나만
+    st.owners[ev.a] = ev.d;
+    if (cur !== undefined) st.notices.push({ type: "takeover", name: ev.a, time: t, id: it.id });
+  } else if (ev.k === "free") {
+    if (playing || st.owners[ev.a] !== ev.d) return;
+    delete st.owners[ev.a];
+  } else if (ev.k === "cfg") {
+    if (playing || st.owners[st.settings.names[0]] !== ev.d || ev.cv <= st.cv) return;
+    const s = decodeFor(st, ev.c);
+    if (!s || s.cv !== ev.cv) return;
+    adoptSettings(st, s, t);
+  } else if (ev.k === "start") {
+    if (playing || st.owners[st.settings.names[0]] !== ev.d || ev.g !== st.lastG + 1) return;
+    const s = decodeFor(st, ev.c);
+    if (!s) return;
+    if (ev.e > ENGINE_V) { st.upgrade = true; return; }
+    if (st.game) st.history.push({ g: st.game.g, winner: st.game.over ? st.game.over.winner : null, reason: st.game.over ? st.game.over.reason : "" });
+    adoptSettings(st, s, t);
+    st.lastG = ev.g;
+    st.game = newGame(ev.g, t, s, ev.s, ev.e, ev.d);
+  } else if (ev.k === "act") {
+    if (playing) submit(st, st.game.acts, "night", NIGHT_VOTE_CHANGES, "act", ev, t);
+  } else if (ev.k === "vote") {
+    if (playing) submit(st, st.game.votes, "day", DAY_VOTE_CHANGES, "vote", ev, t);
+  } else if (ev.k === "abort") {
+    const g = st.game;
+    if (!playing || g.over || ev.g !== g.g || ev.d !== g.hostDev) return;
+    g.over = { winner: null, reason: "abort", at: "abort", n: Math.floor(g.step / 2) + 1, resultAt: t };
+  }
+  // chat: 파싱은 했지만 1차 fold 는 무시한다 (PLAN 9절)
+}
+
+const byTimeId = (a, b) => (a.time - b.time) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * 이벤트 -> 방 상태. base = 이 폰이 링크로 가진 처음 설정(검증된 Settings). 순수하고 결정적이다.
+ * 반환: { room, settings, cv, owners:{이름:기기}, notices, phase:"lobby"|"play"|"result", now, nowSec, game, lastG, history, upgrade, chat }
+ */
+function fold(items, nowMs, base) {
+  if (!base || !Array.isArray(base.names)) throw new Error("fold 에는 처음 설정(base)이 필요해요");
+  const nowSec = Math.floor(nowMs / 1000);
+  const seen = new Map();
+  for (const it of items) {
+    if (!it || typeof it.id !== "string" || !Number.isFinite(it.time) || it.time > nowSec || seen.has(it.id)) continue; // 아직 오지 않은 시각의 항목은 그 시각이 될 때까지 세지 않는다
+    const ev = parseEvent(it.ev);
+    if (ev) seen.set(it.id, { id: it.id, time: it.time, ev });
+  }
+  const sorted = [...seen.values()].sort(byTimeId);
+  const st = {
+    room: base.room, settings: base, cv: base.cv, owners: {}, notices: [], lastG: 0, game: null, history: [],
+    upgrade: false, chat: { all: [], mafia: [], dead: [] }, nowSec, phase: "lobby", now: { kind: "lobby" },
+  };
+  for (const it of sorted) {
+    advance(st, it.time);
+    applyEvent(st, it, it.ev);
+  }
+  advance(st, nowSec);
+  finish(st);
+  return st;
+}
+
+function finish(st) {
+  const g = st.game, t = st.nowSec;
+  if (!g) { st.phase = "lobby"; st.now = { kind: "lobby" }; return; }
+  if (!isPlayingAt(st, t)) { st.phase = "result"; st.now = { kind: "result" }; return; }
+  st.phase = "play";
+  const ph = phaseAt(g.T0, g.settings.time, g.names.length, t);
+  st.now = ph ? ph : { kind: "wait" };
+}
+
+// 화면 관문 (순수). viewFor(상태, 나) 가 돌려준 것만 화면에 보여도 된다 (PLAN 8.3 ①). 비밀 필터의 유일한 곳이다.
+// 화면에 가는 값에는 방 번호·기기 id·남의 복구 코드·남의 직업이 들어가지 않는다. 직업은 내 것·같은 편 동료·공개된 죽음·결과 단계에서만.
+
+
+
+
+
+const roleCard = (id) => {
+  const r = getRole(id);
+  return { roleId: id, roleName: r.text.name, team: r.team };
+};
+
+/** 죽음·처형의 직업 공개 방식(옵션 revealOnDeath)을 적용한 공개 줄 */
+function revealedAs(mode, id) {
+  if (mode === "role") return roleCard(id);
+  if (mode === "team") return { team: getRole(id).team };
+  return {};
+}
+
+/** 복구 코드가 맞는지 참/거짓만 돌려준다 (판이 있을 때만) */
+function checkRecovery(state, name, code) {
+  const g = state.game;
+  if (!g || !g.names.includes(name)) return false;
+  return String(code) === recoveryCode(g.seed, name);
+}
+
+const startOf = (g, n, kind) => windowOf(g.T0, g.settings.time, n, kind).start;
+
+/** 이미 발표 시각이 지난 밤·낮만 공개 로그로 만든다 */
+function publicLog(state, allDone) {
+  const g = state.game, t = state.nowSec, mode = g.settings.opts.revealOnDeath;
+  const log = [];
+  const last = Math.max(...Object.keys(g.nights).map(Number), 0);
+  for (let n = 1; n <= last; n++) {
+    const nt = g.nights[n];
+    if (!allDone && t < startOf(g, n, "dawn")) break;
+    const entry = { type: "night", n, deaths: [], saved: false, armor: [], reveals: [] };
+    for (const r of nt.reports) {
+      if (r.type === "death") entry.deaths.push({ name: g.names[r.target], ...revealedAs(mode, r.roleId) });
+      else if (r.type === "saved") entry.saved = true; // 누구를 지켰는지는 싣지 않는다 (마피아 표적이기도 하다)
+      else if (r.type === "armor") entry.armor.push({ name: g.names[r.target], text: r.text, ...roleCard(r.roleId) });
+      else if (r.type === "reveal") entry.reveals.push({ name: g.names[r.target], ...roleCard(r.roleId) }); // 기자 번호(by)는 싣지 않는다
+    }
+    log.push(entry);
+    const d = g.days[n];
+    if (d && (allDone || t >= startOf(g, n, "exec"))) {
+      log.push({
+        type: "day", n,
+        executed: d.executed === null ? null : { name: g.names[d.executed], ...revealedAs(mode, g.roles[d.executed]) },
+        counts: d.counts.map((c, p) => ({ name: g.names[p], count: c })).filter((x) => x.count > 0),
+        abstain: d.abstain, tie: d.tie,
+      });
+    }
+  }
+  return log;
+}
+
+function nightView(state, p, now) {
+  const g = state.game, t = state.nowSec, n = now.n;
+  const role = getRole(g.roles[p]);
+  const cs = { names: g.names, roles: g.roles, alive: g.alive, status: g.status };
+  const canAct = !!role.night && actionValid(cs, p, -1);
+  // 직업이 없는 사람도 같은 모양의 선택 화면을 본다 (decoy): 문구는 직업 데이터에 있다
+  const options = [];
+  g.alive.forEach((a, i) => {
+    if (!a) return;
+    if (i === p) {
+      const st = g.status[g.names[p]] || {};
+      if (canAct && role.night.target === "any-alive" && (st.selfUsed || 0) < (role.night.selfUses || 0)) options.push(i);
+      return;
+    }
+    if (canAct && sameShared(g.roles, p, i)) return; // 같은 묶음 동료는 보낼 수 없다 (화면은 칸을 보이되 확정하면 '안 함')
+    options.push(i);
+  });
+  const rec = (g.acts[n] || {})[p];
+  const out = {
+    n, prompt: role.text.nightPrompt, done: role.text.nightDone, options, canAct,
+    selected: rec ? rec.t : null, changesLeft: NIGHT_VOTE_CHANGES - (rec ? rec.c : 0), changesMax: NIGHT_VOTE_CHANGES, locked: isLocked(t, now), shared: null,
+    // 나를 고를 수 있는 직업(의사)만: 남은 횟수. 화면은 역할 카드를 펼쳤을 때만 보여 준다
+    selfLeft: canAct && role.night.target === "any-alive" ? Math.max(0, (role.night.selfUses || 0) - ((g.status[g.names[p]] || {}).selfUsed || 0)) : null,
+  };
+  if (canAct && role.night.shared) {
+    const members = [];
+    g.roles.forEach((id, i) => {
+      const r = getRole(id);
+      if (g.alive[i] && r.night && r.night.shared === role.night.shared && r.night.effect === role.night.effect) members.push(i);
+    });
+    const picks = members.map((m) => { const t = ((g.acts[n] || {})[m] || { t: -1 }).t; return { p: m, t: t >= 0 && t !== m && sameShared(g.roles, m, t) ? -1 : t }; });
+    const tally = tallyShared(picks);
+    out.shared = {
+      teamPicks: picks.map((x) => ({ name: g.names[x.p], target: x.t >= 0 ? x.t : null })),
+      leading: tally.target >= 0 ? tally.target : null,
+      tied: tally.by === "boss", // 동점이면 우두머리(tallyShared 가 정한 사람)의 선택
+      boss: tally.boss >= 0 ? g.names[tally.boss] : null,
+    };
+  }
+  return out;
+}
+
+/**
+ * 상태 -> 이 사람 화면용 값. name = 내 이름, dev = 내 기기 id(주면 그 이름의 주인일 때만 비밀을 준다).
+ * 반환값은 JSON 으로 만들 수 있는 평범한 객체이고, 방 번호·기기 id 는 들어 있지 않다.
+ */
+function viewFor(state, name, dev) {
+  const g = state.game, t = state.nowSec;
+  const playing = isPlayingAt(state, t);
+  const inGame = !!g && (state.phase === "play" || state.phase === "result");
+  const names = inGame ? g.names : state.settings.names;
+  const s = inGame ? g.settings : state.settings;
+  const me = name && names.includes(name) && dev !== undefined && state.owners[name] === dev ? name : null;
+  const p = me === null ? -1 : names.indexOf(me);
+  const result = state.phase === "result";
+  const mode = s.opts.revealOnDeath;
+  const iAmDead = inGame && p >= 0 && !g.alive[p];
+  const seeAll = result || (iAmDead && s.opts.deadSeeAll);
+
+  const view = {
+    phase: state.phase, gameNo: g ? g.g : 0, upgrade: state.upgrade, now: state.now, nowSec: t,
+    settings: { cv: state.settings.cv, names: state.settings.names.slice(), roleCounts: { ...state.settings.roles }, time: { ...state.settings.time }, opts: { ...state.settings.opts } },
+    hostName: state.settings.names[0],
+    isHost: dev === undefined ? null : hostDevOf(state) === dev,
+    notices: state.notices.filter((x) => !g || x.time >= g.T0).map((x) => ({ type: x.type, name: x.name, time: x.time })),
+    players: names.map((nm, i) => {
+      const pl = { name: nm, number: i, claimed: state.owners[nm] !== undefined, alive: inGame ? g.alive[i] : true };
+      if (inGame && (seeAll || i === p)) Object.assign(pl, roleCard(g.roles[i]));
+      else if (inGame && !g.alive[i]) Object.assign(pl, revealedAs(mode, g.roles[i]));
+      return pl;
+    }),
+    me: null, night: null, vote: null, log: [], myInspections: [], mySent: { night: {}, vote: {} }, mySentT: { night: {}, vote: {} }, result: null,
+  };
+  if (!inGame) { if (me) view.me = { name: me, number: p }; return view; }
+
+  view.log = publicLog(state, result);
+  if (me) {
+    const role = getRole(g.roles[p]);
+    const mates = [];
+    if (role.knowsTeam) g.roles.forEach((id, i) => { const r = getRole(id); if (i !== p && r.team === role.team && r.knowsTeam) mates.push({ name: g.names[i], alive: g.alive[i] }); });
+    view.me = {
+      name: me, number: p, ...roleCard(g.roles[p]),
+      roleText: { name: role.text.name, short: role.text.short || "", nightPrompt: role.text.nightPrompt || "", nightDone: role.text.nightDone || "" },
+      alive: g.alive[p], mates, recoveryCode: playing ? recoveryCode(g.seed, me) : null,
+    };
+    for (const n of Object.keys(g.nights).map(Number)) {
+      if (!result && t < startOf(g, n, "dawn")) continue;
+      for (const r of g.nights[n].inspections) if (r.by === p) view.myInspections.push({ n, name: g.names[r.target], result: r.result });
+    }
+    // 내가 중계에 올린 확정 횟수(단계별): 이 폰의 확정 기록이 중계에 닿았는지 대조하는 데만 쓴다. 내 것뿐이다
+    for (const n of Object.keys(g.acts)) if (g.acts[n][p]) { view.mySent.night[n] = g.acts[n][p].c; view.mySentT.night[n] = g.acts[n][p].t; }
+    for (const n of Object.keys(g.votes)) if (g.votes[n][p]) { view.mySent.vote[n] = g.votes[n][p].c; view.mySentT.vote[n] = g.votes[n][p].t; }
+    if (playing && state.now.kind === "night" && g.alive[p]) view.night = nightView(state, p, state.now);
+    if (playing && state.now.kind === "day" && g.alive[p]) {
+      const n = state.now.n, rec = (g.votes[n] || {})[p];
+      view.vote = {
+        n, options: g.alive.map((a, i) => (a && i !== p ? i : -1)).filter((i) => i >= 0), selected: rec ? rec.t : null,
+        changesLeft: DAY_VOTE_CHANGES - (rec ? rec.c : 0), changesMax: DAY_VOTE_CHANGES, warning: voteWarning(t, state.now), locked: isLocked(t, state.now),
+      };
+    }
+  }
+  if (result) {
+    view.result = {
+      winner: g.over ? g.over.winner : null, reason: g.over ? g.over.reason : "", n: g.over ? g.over.n : 0,
+      cards: g.names.map((nm, i) => ({ name: nm, alive: g.alive[i], ...roleCard(g.roles[i]) })),
+    };
+  }
+  return view;
+}
+
+
+// 중계 연결: 공개 중계(ntfy 호환)에 게시하고 구독한다. fetch·EventSource·타이머·시계를 모두 주입받아서 테스트에서 가짜를 꽂는다. base 가 비어 있으면 아무것도 부르지 않는다.
+
+const BACKOFF_MS = [2000, 4000, 8000, 16000, 32000, 60000];
+const STALE_MS = 60000; // 마지막 수신(keepalive 포함)이 이보다 오래되면 죽은 연결로 본다
+const REJOIN_MIN_MS = 20000; // 연달아 실패 중일 때만 거는 재시도 최소 간격
+const COOL_429_MS = 60000;
+const REPLAY_MS = 1500; // 연결이 열린 뒤 이 시간 안에 오는 메시지는 재생(이미 있던 것)으로 본다 (시계 표본에서 뺀다)
+/** 게시가 실패하면 부른 쪽이 이 간격(차례로 늘어남)으로 다시 보낸다 */
+const PUBLISH_RETRY_MS = [3000, 6000, 12000, 30000, 60000];
+
+/**
+ * deps: { base, fetchFn, ES, now, setTimer, clearTimer, onItem(item, meta), onState(state), onTime(serverSec) }
+ * item = {id, time(중계 시각 초), ev}, meta = {replay: 참이면 연결 직후 재생된 메시지}
+ * onTime: open·keepalive 이벤트 데이터에 실린 중계 시각(초). 시계 보정 표본이다 (net/clock.js)
+ * state: "idle"(구독 안 함) | "connecting" | "live" | "off"(끊김·재시도 기다림)
+ * 구독은 폰마다 하나. 첫 오류에 EventSource 를 닫고 우리가 직접 다시 연다 (브라우저 자동 재연결을 쓰지 않는다)
+ */
+function createRelay(deps) {
+  const base = String(deps.base || "").replace(/\/+$/, "");
+  const now = deps.now || Date.now;
+  // 브라우저 기본 전송은 여기서만 찾는다 (화면 코드는 전송 이름을 모른다)
+  const ES = deps.ES || (typeof EventSource === "function" ? EventSource : undefined);
+  const fetchFn = deps.fetchFn || (typeof fetch === "function" ? (u, o) => fetch(u, o) : undefined);
+  const setT = deps.setTimer || ((f, ms) => setTimeout(f, ms));
+  const clrT = deps.clearTimer || ((h) => clearTimeout(h));
+  const emit = (s) => { if (s !== state) { state = s; if (deps.onState) deps.onState(s); } };
+  let state = "idle", topic = "", es = null, timer = null, lastId = "", lastRx = 0, fails = 0, lastAttempt = 0, coolUntil = 0, open = false, openedAt = 0;
+  const seen = new Set();
+
+  const inert = !base || typeof ES !== "function" || typeof fetchFn !== "function";
+  const url = (path) => `${base}/${encodeURIComponent(topic)}/${path}`;
+
+  function closeEs() {
+    if (es) { try { es.close(); } catch { /* 이미 닫힘 */ } }
+    es = null; open = false;
+  }
+  function rx() { lastRx = now(); }
+  /** open·keepalive 이벤트 데이터에서 중계 시각을 뽑아 넘긴다 (브라우저 자체의 open 이벤트처럼 데이터가 없으면 무시) */
+  function sampleTime(e) {
+    if (!deps.onTime || !e || typeof e.data !== "string") return;
+    let d;
+    try { d = JSON.parse(e.data); } catch { return; }
+    const t = d && Number(d.time);
+    if (Number.isFinite(t) && t > 0) deps.onTime(t);
+  }
+  function onData(e) {
+    rx();
+    let d;
+    try { d = JSON.parse(e.data); } catch { return; }
+    if (!d || d.event !== "message" || typeof d.id !== "string") return;
+    lastId = d.id;
+    if (seen.has(d.id)) return;
+    seen.add(d.id);
+    const ev = parseEvent(d.message);
+    if (!ev) return;
+    fails = 0;
+    if (deps.onItem) deps.onItem({ id: d.id, time: Number(d.time) || 0, ev }, { replay: now() - openedAt < REPLAY_MS });
+  }
+  function connect() {
+    if (inert || !topic || es) return;
+    lastAttempt = now();
+    emit("connecting");
+    let s;
+    try { s = new ES(url("sse") + "?since=" + encodeURIComponent(lastId || "all")); } catch { fail(); return; }
+    es = s;
+    s.addEventListener("open", (e) => { if (!open) openedAt = now(); open = true; rx(); fails = 0; emit("live"); sampleTime(e); });
+    s.addEventListener("message", onData);
+    s.addEventListener("keepalive", (e) => { rx(); sampleTime(e); });
+    s.addEventListener("error", () => fail());
+  }
+  function fail() {
+    closeEs(); // 브라우저 자동 재연결을 막는다
+    if (!topic) return;
+    emit("off");
+    fails++;
+    const wait = Math.max(BACKOFF_MS[Math.min(fails - 1, BACKOFF_MS.length - 1)], coolUntil > now() ? coolUntil - now() : 0);
+    if (timer) clrT(timer);
+    // 이미 예약된 재시도는 그 뒤 생긴 쉬는 시간 안에도 한 번 실행될 수 있다.
+    // 실패하면 다음 예약이 쉬는 시간을 반영하므로(위 wait) 추가 요청은 1개다.
+    timer = setT(() => { timer = null; connect(); }, wait);
+  }
+  return {
+    /** 이 주제를 구독한다 (이미 같은 주제면 아무것도 안 한다). 다른 주제면 닫고 새로 연다 */
+    start(t) {
+      if (inert || !t) return;
+      if (t === topic && (es || timer)) return;
+      this.stop();
+      topic = t; lastId = ""; seen.clear(); fails = 0;
+      connect();
+    },
+    /** 구독을 끝낸다. 화면이 숨겨졌다고 부르지 않는다 (카톡에 다녀와도 구독은 유지: PLAN 7.2). 방을 나갈 때만 쓴다 */
+    stop() {
+      if (timer) { clrT(timer); timer = null; }
+      closeEs();
+      topic = "";
+      if (state !== "idle") emit("idle");
+    },
+    /**
+     * 연결 점검. force(화면 복귀·online)면 재시도 예약을 앞당길 수 있다.
+     * force 가 아닌 점검(20초 타이머)은 재시도 예약이 걸려 있으면 건드리지 않고, "열려 있지만 60초 넘게 조용한 연결"과
+     * "연결도 예약도 없는 상태"만 다시 연다. 429 쉬는 시간 안에는 어떤 점검도 연결하지 않는다.
+     * 화면 복귀(visibilitychange)는 poke(true) 하나만 부른다: 죽은 연결만 since=<마지막 id> 로 다시 열고, 살아 있으면 아무것도 안 한다.
+     * 복귀는 사람이 직접 한 동작이라 20초 제한을 타지 않는다.
+     */
+    poke(force) {
+      if (inert || !topic) return;
+      if (coolUntil > now()) return;
+      if (!force && timer) return; // 재시도가 예약돼 있다: 간격 늘리기를 존중한다
+      if (es && !open && now() - lastAttempt < REJOIN_MIN_MS) return; // 방금 연결을 시작했다 (아직 여는 중): 다시 열지 않는다
+      const dead = !es || !open || now() - lastRx > STALE_MS;
+      if (!dead) return;
+      if (fails > 0 && now() - lastAttempt < REJOIN_MIN_MS) return; // 연달아 실패 중이면 간격 제한
+      if (timer) { clrT(timer); timer = null; }
+      closeEs();
+      connect();
+    },
+    /** 연결 표시: 열려 있고 최근에 뭔가 받았을 때만 true */
+    isLive() { return !!es && open && now() - lastRx <= STALE_MS; },
+    state: () => state,
+    /**
+     * 이벤트 한 개를 게시. 요청에 keepalive 를 달아, 확정 직후 페이지가 닫혀도 브라우저가 요청을 끝까지 보내게 한다(사용자 헤더 없는 단순 요청이라 사전 확인 요청이 없다). 돌려주는 값 {ok, time}: ok 는 성공 여부, time 은 응답에 실린 중계 시각(초, 없으면 0). 실패(429·네트워크)면 {ok:false, time:0} (다시 보내는 것은 부른 쪽 몫).
+     * 게시 실패는 연결 상태를 바꾸지 않는다: 구독이 열려 있으면 "live" 그대로이고, 429 면 60초 동안은 요청 자체를 보내지 않는다.
+     * 구독이 열려 있지 않을 때의 실패만 "off" 로 표시한다.
+     * 보내는 사이 구독을 닫았거나 다른 주제로 옮겼으면 상태를 건드리지 않는다.
+     */
+    async publish(ev) {
+      const no = { ok: false, time: 0 };
+      if (inert || !topic) return no;
+      if (coolUntil > now()) return no;
+      const t0 = topic;
+      const bad = () => { if (topic === t0 && !(es && open)) emit("off"); return no; };
+      try {
+        const r = await fetchFn(url("").replace(/\/$/, "") + "?firebase=no", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(ev), keepalive: true });
+        if (r && r.status === 429) { coolUntil = now() + COOL_429_MS; return bad(); }
+        if (!r || !r.ok) return bad();
+        let time = 0;
+        try { if (typeof r.json === "function") { const d = await r.json(); time = Number(d && d.time) || 0; } } catch { /* 응답 본문이 없어도 게시는 성공 */ }
+        return { ok: true, time };
+      } catch { return bad(); }
+    },
+  };
+}
+
+// 서버 시각 보정 (순수, 시계는 값으로 받는다). 판정은 항상 중계 시각이고, 이 보정은 화면의 남은 시간과 fold 의 "지금"에 쓴다 (PLAN 7.4).
+// 표본 = 중계 시각(초) - 받은 순간의 내 시계(ms). 서버 시각은 초로 내림되고 전달 지연이 있어 값이 실제보다 작게 나오므로, 최근 표본 중 가장 큰 값을 오프셋으로 쓴다(상한 포락선).
+const CLOCK_KEEP = 8; // 최근 표본 개수
+const CLOCK_GIVEUP_MS = 5000; // 표본이 이만큼 없으면 기기 시계로 "약" 표시
+
+function createClock(deps = {}) {
+  const now = deps.now || Date.now;
+  const born = now();
+  const samples = [];
+  return {
+    /** 중계 시각(초)을 받았다. localMs 를 안 주면 지금 */
+    sample(serverSec, localMs) {
+      if (!Number.isFinite(serverSec) || serverSec <= 0) return;
+      samples.push(serverSec * 1000 - (localMs === undefined ? now() : localMs));
+      if (samples.length > CLOCK_KEEP) samples.shift();
+    },
+    /** 오프셋(ms). 표본이 없으면 null */
+    offset: () => (samples.length ? Math.max(...samples) : null),
+    /** "wait"(표본 없음, 맞추는 중) | "sync"(표본으로 보정) | "device"(5초 넘게 표본이 없어 기기 시계, 화면에 "약" 표시) */
+    mode() {
+      if (samples.length) return "sync";
+      return now() - born >= CLOCK_GIVEUP_MS ? "device" : "wait";
+    },
+    /** 보정된 지금(ms). wait 이면 null (기기 시계로 엉뚱한 단계를 보이지 않는다) */
+    nowMs() {
+      const m = this.mode();
+      if (m === "sync") return now() + this.offset();
+      if (m === "device") return now();
+      return null;
+    },
+    samples: () => samples.length,
+  };
+}
+
+// 한 폰의 방 런타임 (DOM 없음): 이벤트 모으기, fold 갱신, 1초 tick, 결과 표시 시점, 게시 재시도 (PLAN 7.2·7.4·7.5).
+// 의존: core(fold·view·events·codec·phases) 와 net(relay·clock). 시계·타이머·전송은 모두 주입받는다.
+
+
+
+
+
+
+
+/** 결과를 화면에 내도 되는 가장 이른 때: 연결이 단계 끝 전에 열렸고 지금도 살아 있거나, 끝난 뒤 다시 연결해 이 시간이 지났을 때 (7.2) */
+const RESULT_SETTLE_SEC = 2;
+/** 지금 화면에 이미 반영된 가장 최근 "해결된" 단계(밤·낮)의 끝(중계 시각 초). 아직 해결된 것이 없으면 null (7.2) */
+function resolvedEnd(st) {
+  const g = st.game;
+  if (!g) return null;
+  const w = (n, kind) => windowOf(g.T0, g.settings.time, n, kind).end;
+  const k = st.now.kind;
+  if (k === "night") return st.now.n > 1 ? w(st.now.n - 1, "day") : null;
+  if (k === "dawn" || k === "day") return w(st.now.n, "night");
+  if (k === "exec" || k === "over") return w(st.now.n, "day");
+  if (k === "result") {
+    if (!g.over || g.over.at === "abort") return null;
+    return w(g.over.n, g.over.at === "dawn" ? "night" : "day");
+  }
+  return null;
+}
+const roomTopic = (room) => `maf-${room}`;
+
+/**
+ * deps: { base(처음 설정), dev(기기 id), relay:{base, ES, fetchFn}, now, setTimer, clearTimer, onChange(), schedule(f) }
+ * schedule: 중계에서 온 변화를 한 작업 단위로 묶는 데 쓴다(기본 setTimeout 0). 재생 때 항목마다 화면이 다시 그려지지 않게 한다.
+ * 화면은 tick() 을 1초마다 부른다. 화면이 숨겨져도 stop() 을 부르지 않고 돌아오면 poke() 만 부른다.
+ */
+function createRoom(deps) {
+  const now = deps.now || Date.now;
+  const setT = deps.setTimer || ((f, ms) => setTimeout(f, ms));
+  const clrT = deps.clearTimer || ((h) => clearTimeout(h));
+  const base = deps.base, dev = deps.dev;
+  const clock = createClock({ now });
+  const items = new Map();
+  let cache = null, liveLocal = null, lastRelayState = "idle", maxTime = 0;
+  const shown = new Map();
+  const retries = new Set();
+  const failed = [];
+  let failedG = 0; // failed 를 모은 판 번호: 판이 바뀌면 비운다
+  const flights = new Map(); // "k|g|n" -> 이 선택의 한 번에 하나만 보내기 상태
+  let stopped = false, pendingNotify = false, foldCount = 0;
+  let lastShown = null;
+  const changedLate = new Set();
+  const notify = () => { cache = null; if (deps.onChange) deps.onChange(); };
+  /** 중계에서 온 변화: 같은 작업 단위 안의 것은 onChange 한 번으로 묶는다 */
+  const schedule = deps.schedule || ((f) => setTimeout(f, 0));
+  const notifySoon = () => {
+    cache = null;
+    if (pendingNotify || stopped) return;
+    pendingNotify = true;
+    schedule(() => { pendingNotify = false; if (!stopped && deps.onChange) deps.onChange(); });
+  };
+
+  const relay = createRelay({
+    ...deps.relay, now, setTimer: setT, clearTimer: clrT,
+    onItem(it, meta) {
+      if (items.has(it.id)) return;
+      items.set(it.id, it);
+      if (it.time > maxTime) maxTime = it.time;
+      if (!meta.replay) clock.sample(it.time);
+      notifySoon();
+    },
+    onTime(sec) { clock.sample(sec); notifySoon(); },
+    onState(s) {
+      if (s === "live" && lastRelayState !== "live") liveLocal = now(); // 이 연결이 열린 내 시계 시각 (중계 시각으로 바꾸는 것은 liveSince)
+      if (s !== "live") liveLocal = null;
+      lastRelayState = s;
+      notifySoon();
+    },
+  });
+
+  /** fold 에 넘길 "지금"(ms): 보정된 시계. 중계의 지금은 받은 어떤 항목의 시각보다 크거나 같으므로 그 아래로는 내려가지 않는다 */
+  function nowMs() {
+    const m = clock.nowMs();
+    return m === null ? maxTime * 1000 : Math.max(m, maxTime * 1000);
+  }
+  function state() {
+    const ms = nowMs();
+    const key = items.size + "|" + Math.floor(ms / 1000);
+    if (cache && cache.key === key) return cache.st;
+    foldCount++;
+    const st = fold([...items.values()], ms, base);
+    cache = { key, st };
+    return st;
+  }
+  /** 지금 이어진 연결이 열린 때의 중계 시각(초). 연결이 없거나 시계가 아직 안 맞으면 null */
+  function liveSince() {
+    if (liveLocal === null || clock.mode() === "wait") return null;
+    return Math.floor((liveLocal + (clock.offset() ?? 0)) / 1000);
+  }
+  const myName = () => nameOfDev(state(), dev);
+
+  /**
+   * 게시. key("k|g|n") 가 있으면 같은 선택은 한 번에 하나만 보낸다: 새 선택이 오면 이전 재시도는 버리고,
+   * 이전 게시가 끝나기를 기다리며, 직전 게시와 같은 중계 초라면 다음 초까지 기다린다 (같은 초의 두 선택은 순서가 무작위이므로).
+   * 첫 시도의 결과를 돌려주고, 실패하면 알아서 다시 보낸다.
+   */
+  async function send(ev, untilSec, key) {
+    if (stopped) return false;
+    const f = (key && flights.get(key)) || { token: 0, busy: Promise.resolve(), lastSec: 0, handle: null, state: "none" };
+    if (key) flights.set(key, f);
+    const my = ++f.token;
+    f.state = "busy"; // busy: 이 선택의 게시가 아직 올라가는 중 / landed: 올라갔다 / gave: 포기했다 (sendState)
+    if (f.handle) { const h = f.handle; f.handle = null; retries.delete(h); clrT(h.t); if (h.wake) h.wake(); }
+    const alive = () => f.token === my && !stopped;
+    // 밤 행동·투표(key 가 있는 게시)의 대기·재시도는 "보내는 중" 띠에 세지 않는다: 보내지 않는 폰(noise 끔 시민)과 모양이 달라지면 직업이 드러난다
+    const quiet = !!key;
+    const sleep = (ms) => new Promise((res) => {
+      const h = { wake: res, quiet };
+      h.t = setT(() => { retries.delete(h); if (f.handle === h) f.handle = null; res(); }, ms);
+      f.handle = h; retries.add(h);
+    });
+    const attempt = () => { const p = relay.publish(ev); f.busy = p.then(() => {}, () => {}); return p; };
+    const landed = (r) => { if (f.token === my) f.state = "landed"; for (let i = failed.length - 1; i >= 0; i--) if (!failed[i].win) failed.splice(i, 1); clock.sample(r.time); if (r.time > f.lastSec) f.lastSec = r.time; notify(); };
+    await f.busy;
+    if (!alive()) return false;
+    const cur = Math.floor(nowMs() / 1000);
+    if (f.lastSec >= cur) { await sleep((f.lastSec + 1) * 1000 - nowMs() + 30); if (!alive()) return false; }
+    const r = await attempt();
+    if (r.ok) { landed(r); return true; }
+    if (!alive()) return false;
+    const giveUp = () => { if (f.token === my) f.state = "gave"; failed.push({ ev, win: untilSec !== undefined }); notify(); };
+    // 단계 창이 있는 게시(밤 행동·투표)는 창이 끝나기 전에는 포기하지 않는다: 간격표가 끝나면 마지막 간격으로 창 끝까지 다시 보낸다.
+    // 창이 없는 게시(대기실 동작)는 간격표가 끝나면 포기한다. 마지막 확인은 창이 끝난 직후에 오게 맞춘다 (간격이 길어도 실패 표시가 늦지 않게).
+    const delayOf = (i) => {
+      const ms = PUBLISH_RETRY_MS[Math.min(i, PUBLISH_RETRY_MS.length - 1)];
+      return untilSec === undefined ? ms : Math.min(ms, Math.max(0, (untilSec + 1) * 1000 - nowMs() + 30));
+    };
+    const step = (i) => {
+      const h = { wake: null, quiet };
+      h.t = setT(async () => {
+        retries.delete(h); if (f.handle === h) f.handle = null;
+        if (!alive()) return;
+        if (untilSec !== undefined && Math.floor(nowMs() / 1000) > untilSec) return giveUp();
+        const rr = await attempt();
+        if (rr.ok) { landed(rr); return; }
+        if (!alive()) return;
+        if (untilSec === undefined && i + 1 >= PUBLISH_RETRY_MS.length) return giveUp();
+        step(i + 1);
+      }, delayOf(i));
+      f.handle = h; retries.add(h);
+    };
+    step(0);
+    return false;
+  }
+
+  /** 첫 시도의 결과: 실패했지만 뒤에서 다시 보내는 중이면 retrying (화면은 "보내는 중…"을 보이고, 최종 포기일 때만 실패를 알린다) */
+  const UNSENT = { ok: false, unsent: true };
+  const outcome = (ok) => (ok || retries.size === 0 ? { ok } : { ok, retrying: true });
+
+  const self = {
+    start() { relay.start(roomTopic(base.room)); },
+    /** 방을 나갈 때만. 화면 숨김에는 부르지 않는다 */
+    stop() { stopped = true; relay.stop(); for (const h of retries) { clrT(h.t); if (h.wake) h.wake(); } retries.clear(); },
+    /** 밤 행동·투표 key("act|판|n" 또는 "vote|판|n") 의 마지막 게시 상태: "busy" 보내는 중(재시도 포함) / "landed" 올라감 / "gave" 포기 / "none" 이 페이지에서 보낸 적 없음 */
+    sendState: (key) => { const f = flights.get(key); return f ? f.state : "none"; },
+    /** 그 단계의 중계 창이 끝났는가 (끝+GRACE_SEC 이후: 중계도 더 받지 않는다). kind = "night"|"day" */
+    windowClosed(kind, n) { const g = state().game; return !!g && Math.floor(nowMs() / 1000) >= windowOf(g.T0, g.settings.time, n, kind).end + GRACE_SEC; },
+    /** 화면 복귀·online: 죽은 연결만 since=<마지막 id> 로 다시 연다 */
+    poke() { relay.poke(true); },
+    /** 20초마다(타이머 점검) */
+    check() { relay.poke(false); },
+    /** 1초마다: 시간 표시·단계 갱신 */
+    tick() { notify(); },
+    /** 시험 전용: 모든 직업이 든 날 상태. 화면(ui)은 쓰지 않는다 (boundary 시험이 막는다) */
+    stateForTests: state, myName,
+    /** 화면에 내놓는 유일한 상태. 결과를 보여도 되기 전에는 직전에 보여 준 것을 유지하고 pending 을 단다 (D-a) */
+    view() {
+      const st = state();
+      const endSec = resolvedEnd(st);
+      const key = endSec === null ? null : "r" + st.game.g + "|" + endSec;
+      // 이 단계의 결과를 이미 보여 줬다면(shown) 연결이 끊겨도 화면을 붙잡지 않는다: 남은 시간·잠금·카드 가림이 계속 흘러야 한다
+      if (endSec !== null && !self.canShowResult(endSec) && !shown.has(key)) {
+        // 보여 준 화면이 대기실이면(다시 열자마자 항목이 오기 전에 그린 빈 대기실) 붙잡지 않고 직전 상태를 새로 만든다
+        if (lastShown && lastShown.phase !== "lobby") return { ...lastShown, pending: true };
+        const early = fold([...items.values()], (endSec + GRACE_SEC) * 1000 - 1, base); foldCount++;
+        return { ...viewFor(early, nameOfDev(early, dev), dev), pending: true, changedLate: false };
+      }
+      const v = viewFor(st, nameOfDev(st, dev), dev);
+      v.pending = false;
+      v.changedLate = false;
+      if (endSec !== null) {
+        // 결과 단계는 직전 단계와 같은 key 를 쓰므로 result 는 비교에서 뺀다 (정상으로 끝난 판이 "늦게 바뀜"으로 보이지 않게)
+        const res = self.noteResult(key, { log: v.log, alive: v.players.map((p) => p.alive) });
+        if (res === "changed") changedLate.add(key);
+        v.changedLate = changedLate.has(key);
+      }
+      lastShown = v;
+      return v;
+    },
+    /** 시험·측정용: fold 를 몇 번 돌렸는가 */
+    foldCount: () => foldCount,
+    clockMode: () => clock.mode(),
+    nowSec: () => Math.floor(nowMs() / 1000),
+    isLive: () => relay.isLive(),
+    relayState: () => relay.state(),
+    itemCount: () => items.size,
+    /** 못 올라가서 포기한 내 이벤트 수 (화면이 "반영 안 됨"을 알린다) */
+    failedCount: () => { const g = state().lastG; if (g !== failedG) { failedG = g; failed.length = 0; } return failed.length; },
+    /** 포기한 것 중 단계 창이 없는 것(대기실 동작)만. 밤 행동·투표는 이 폰의 확정 기록(maf.sub)과 중계를 대조해 화면이 따로 센다 */
+    lobbyFailedCount: () => { self.failedCount(); return failed.filter((x) => !x.win).length; },
+    /** 중계에서 이미 올라간 것을 다 받았다고 볼 수 있는가: 연결이 살아 있고 열린 지 RESULT_SETTLE_SEC 가 지났다 (다시 열자마자 재생이 끝나기 전의 빈 집계로 판단하지 않게) */
+    synced() { const since = liveSince(); return relay.isLive() && since !== null && Math.floor(nowMs() / 1000) - since >= RESULT_SETTLE_SEC; },
+    /** 게임 중 이름 가져오기: 입력한 복구 코드가 맞는지 참/거짓만 (맞지 않으면 화면이 안내하고 보내지 않는다) */
+    codeMatches: (name, code) => checkRecovery(state(), name, String(code)),
+    pendingCount: () => retries.size,
+    /** "보내는 중" 띠에 쓰는 수: 대기실 동작(이름·설정·시작·중단)의 재시도만. 밤 행동·투표는 빼고 최종 실패(failedCount)로만 알린다 */
+    sendingCount: () => { let k = 0; for (const h of retries) if (!h.quiet) k++; return k; },
+
+    /**
+     * 단계 해결 결과(밤·처형)를 지금 보여도 되는가 (7.2). endSec = 그 단계 창의 끝(중계 시각 초).
+     * 연결이 살아 있고, 연결이 끝+GRACE 전에 열렸거나 (재생이 끝날 만큼) 2초가 지났을 때만 true. 아니면 "결과 받는 중…"
+     */
+    canShowResult(endSec) {
+      const since = liveSince();
+      if (!relay.isLive() || since === null) return false;
+      const t = Math.floor(nowMs() / 1000);
+      if (t < endSec + GRACE_SEC) return false; // 아직 단계가 안 끝났다
+      return since <= endSec + GRACE_SEC || t - since >= RESULT_SETTLE_SEC;
+    },
+    /** 보여 준 결과를 기록한다. 같은 key 의 결과가 나중에 달라지면 "changed" ("결과가 늦게 바뀌었어요" 띠) */
+    noteResult(key, snapshot) {
+      const s = JSON.stringify(snapshot);
+      if (!shown.has(key)) { shown.set(key, s); return "new"; }
+      if (shown.get(key) === s) return "same";
+      shown.set(key, s);
+      return "changed";
+    },
+
+    // ----- 이벤트 보내기 (모두 게시 결과 true/false 를 돌려주는 Promise, 실패하면 알아서 다시 보냄) -----
+    claim(name, opts = {}) {
+      const st = state();
+      const h = opts.takeover && opts.code !== undefined ? recoveryProof(st.room, name, String(opts.code)) : undefined;
+      return send(evClaim(name, dev, { f: opts.takeover ? 1 : 0, ...(h !== undefined ? { h } : {}) }));
+    },
+    free() { const n = myName(); return n ? send(evFree(n, dev)) : Promise.resolve(false); },
+    /** 방장: 대기·결과 상태에서 설정 저장. 길이까지 한 번에 검사해 사람이 읽는 오류를 돌려준다 */
+    cfg(settings) {
+      const c = checkSettingsForLink(settings);
+      if (!c.ok) return Promise.resolve({ ok: false, error: c.error });
+      return send(evCfg(settings.cv, encodeSettings(settings), dev)).then(outcome);
+    },
+    startGame(seed) {
+      const st = state();
+      const c = checkSettingsForLink(st.settings);
+      if (!c.ok) return Promise.resolve({ ok: false, error: c.error });
+      let ev;
+      try { ev = evStart(st.lastG + 1, encodeSettings(st.settings), seed, ENGINE_V, dev); } catch (e) { return Promise.resolve({ ok: false, error: "시작 값이 올바르지 않아요" }); }
+      return send(ev).then(outcome);
+    },
+    abort() { const st = state(); return st.game ? send(evAbort(st.game.g, dev)) : Promise.resolve(false); },
+    /**
+     * 밤 행동(t = 대상 번호, -1 = 안 함). 돌려주는 값: { ok: true } 올라갔거나 원래 보내지 않는 선택,
+     * { ok: false, retrying: true } 첫 시도는 못 닿았고 뒤에서 다시 보내는 중, { ok: false, unsent: true } 지금은 보낼 수 없음(밤 창이 아님 등. 보내지 않았다),
+     * { ok: false } 그 밖의 실패(다른 선택이 이어받음·포기).
+     */
+    act(t) {
+      const st = state(), n = myName();
+      if (!n || st.phase !== "play" || st.now.kind !== "night") return Promise.resolve(UNSENT);
+      const g = st.game;
+      const nv = self.view().night;
+      if (!nv || !(t === -1 || nv.options.includes(t))) return Promise.resolve(UNSENT);
+      // 밤 행동이 없는 직업의 미끼 선택은 옵션(noise)이 켜져 있을 때만 보낸다 (끄면 메시지를 아낀다. 화면은 같다)
+      if (!nv.canAct && !g.settings.opts.noise) return Promise.resolve({ ok: true });
+      return send(evAct(g.g, st.now.n, n, dev, maskTarget("act", g.seed, n, st.now.n, g.names.length, t)), st.now.end + GRACE_SEC, `act|${g.g}|${st.now.n}`).then(outcome);
+    },
+    /** 투표: 돌려주는 값은 act 와 같다 */
+    vote(t) {
+      const st = state(), n = myName();
+      if (!n || st.phase !== "play" || st.now.kind !== "day") return Promise.resolve(UNSENT);
+      const g = st.game;
+      const vv = self.view().vote;
+      if (!vv || !(t === -1 || vv.options.includes(t))) return Promise.resolve(UNSENT);
+      return send(evVote(g.g, st.now.n, n, dev, maskTarget("vote", g.seed, n, st.now.n, g.names.length, t)), st.now.end + GRACE_SEC, `vote|${g.g}|${st.now.n}`).then(outcome);
+    },
+  };
+  return self;
+}
+
+// 화면에 나오는 모든 한국어 문구. 직업 문구는 직업 데이터(view 가 건네는 roleText)에 있다.
+const TX = {
+  title: "마피아",
+  tagline: "단톡방에서 링크 하나로 즐기는 밤낮 추리 게임",
+  makeRoom: "방 만들기",
+  joinByLink: "초대 링크로 들어가기",
+  pasteHint: "받은 초대 링크를 여기에 붙여 넣어요",
+  reopen: "지난 방 다시 열기",
+  noLink: "초대 링크를 찾지 못했어요. 링크를 통째로 붙여 넣어 주세요",
+  brokenLink: "링크가 잘못되었거나 중간이 잘렸어요. 다시 받아 주세요",
+  newerLink: "더 새로운 버전으로 만든 방이에요. 방장에게 새 링크를 받아 주세요",
+  me: "내 이름(방장)",
+  others: "함께할 사람 이름",
+  addPlayer: "사람 추가",
+  removePlayer: "빼기",
+  nameHint: "6글자까지",
+  nightTime: "밤 시간(초)",
+  dayTime: "낮 시간(초)",
+  minus: "-",
+  plus: "+",
+  rolesTitle: "직업",
+  roleFrom: (name, n) => `${name}: ${n}명부터 넣을 수 있어요`,
+  citizenLeft: (n) => `시민 ${n}명 (남는 자리)`,
+  recommend: "추천 구성으로 되돌리기",
+  optionsTitle: "옵션",
+  optSave: "의사가 살리면 알려 주기",
+  optNoise: "밤에 모두가 같은 선택 화면 쓰기 (엿보기 방지)",
+  optDeadAll: "죽은 사람에게 모든 직업 보이기",
+  optReveal: "죽은 사람의 정보 공개",
+  reveal: { role: "직업까지", team: "편만", none: "공개 안 함" },
+  on: "켬",
+  off: "끔",
+  create: "방 만들기",
+  save: "설정 저장",
+  cancel: "취소",
+  back: "돌아가기",
+  needNames: (min, max) => `이름은 ${min}~${max}명이 필요해요`,
+  saved: "설정을 저장했어요",
+  roomOf: (host) => `${host}의 방`,
+  pickName: "내 이름을 골라 주세요",
+  pickedByOther: "다른 폰이 먼저 골랐어요. 다른 이름을 골라 주세요",
+  takeoverTitle: "이미 고른 이름인데 폰이 바뀌었나요?",
+  takeover: "내 이름이에요",
+  takeoverCode: "복구 코드 4자리 (역할 카드에 있었어요)",
+  myName: (n) => `내 이름: ${n}`,
+  changeName: "이름 바꾸기",
+  claimed: "선택됨",
+  free: "비어 있음",
+  hostMark: "방장",
+  inviteCopy: "초대 링크 복사",
+  inviteCopied: "복사했어요. 단톡방에 붙여 넣어 주세요",
+  inviteFail: "복사하지 못했어요. 아래 링크를 길게 눌러 직접 복사해 주세요. 옆 사람이 볼 수 있어요",
+  changeSettings: "설정 바꾸기",
+  start: "게임 시작",
+  nextGame: "다음 판 시작",
+  abort: "판 중단",
+  abortSure: "정말 중단할까요? 확인을 누르면 판이 끝나요",
+  abortYes: "중단 확인",
+  abortNo: "계속하기",
+  waitHost: "방장이 시작하기를 기다리고 있어요",
+  needAll: "모든 이름이 선택되어야 시작할 수 있어요",
+  needMe: "먼저 내 이름을 골라 주세요",
+  notHost: "방장만 할 수 있어요",
+  minutes: (s) => `${s}초`,
+  roleLine: "직업 구성",
+  timeLine: (n, d) => `밤 ${n}초 · 낮 ${d}초`,
+  phase: { reveal: "역할 확인", night: (n) => `밤 ${n}일째`, dawn: "아침", day: (n) => `낮 ${n}일째`, exec: "처형", result: "결과", wait: "시작 준비" },
+  left: (s) => `${s}`,
+  connOk: "연결됨",
+  connWait: "연결 중…",
+  connOff: "연결이 불안정해요. 다시 연결하는 중…",
+  clockWait: "시간 맞추는 중…",
+  clockAbout: "시계가 정확하지 않을 수 있어요",
+  pending: "결과 받는 중…",
+  changedLate: "결과가 늦게 바뀌었어요",
+  upgrade: "새 버전이 필요해요. 페이지를 새로 열어 주세요",
+  failed: (n) => `보내지 못한 선택이 ${n}개 있어요`,
+  sending: "선택을 보내는 중…",
+  takeoverNotice: (n) => `${n}님 이름을 다른 폰이 가져갔어요`,
+  warnVote: "투표 마감 임박",
+  show: "보기",
+  hide: "가리기",
+  cardBack: "내 역할 카드 (눌러서 보기)",
+  cardTitle: "내 역할",
+  cardTeam: { citizen: "시민편", mafia: "마피아편", neutral: "중립" },
+  mates: (list) => `같은 편: ${list}`,
+  recoveryCode: (c) => `복구 코드 ${c}`,
+  recoveryHelp: "폰을 바꾸거나 다시 들어올 때 이 코드가 필요해요. 남에게 보이지 마세요",
+  cardWait: "곧 밤이 시작돼요",
+  alive: "생존",
+  dead: "사망",
+  deadWatch: "죽어서 지켜보고 있어요",
+  spectate: "이 판에는 이름이 없어요",
+  confirm: "확정",
+  confirmed: "제출됨",
+  changesLeft: (n) => `바꾸기 ${n}번 남음`,
+  locked: "선택이 잠겼어요",
+  noChanges: "바꾸기를 다 썼어요",
+  cardNoPick: "나·같은 편처럼 고를 수 없는 사람을 확정하면 이번 밤은 '안 함'이 돼요",
+  cardSentNone: "지금 내 선택: 안 함",
+  abstain: "기권",
+  nightTitle: "밤이에요. 한 명을 고르고 확정하세요",
+  selfLeft: (n) => `나를 지킬 수 있는 횟수: ${n}번 남음`,
+  wrongCode: "코드가 맞지 않아요",
+  nightHelp: "선택하고 확정을 눌러야 해요",
+  teamPicks: "같은 편의 선택",
+  leading: (n) => `지금대로면 ${n} 습격`,
+  tied: (n) => `동점이면 ${n}(우두머리)의 선택`,
+  noPick: "아직 없음",
+  yourResult: "내 조사 결과",
+  inspectLine: (n, name, res) => `${n}일째 밤 ${name}: ${res}`,
+  inspectRes: { mafia: "마피아예요", notMafia: "마피아가 아니에요" },
+  dawnTitle: "아침 발표",
+  nobodyDied: "간밤에는 아무도 죽지 않았어요",
+  diedLine: (n, role) => (role ? `${n}님이 죽었어요 (${role})` : `${n}님이 죽었어요`),
+  savedLine: "의사가 누군가를 살렸어요",
+  revealLine: (n, role) => `기사: ${n}님은 ${role}`,
+  execTitle: "처형 발표",
+  executedLine: (n, role) => (role ? `${n}님이 처형됐어요 (${role})` : `${n}님이 처형됐어요`),
+  noExec: "아무도 처형되지 않았어요",
+  tieExec: "동점이라 아무도 처형되지 않았어요",
+  votes: (n, c) => `${n} ${c}표`,
+  abstainCount: (c) => `기권 ${c}`,
+  voteHelp: "대화는 단톡방에서 하고, 투표는 여기서 해요. 낮 내내 바꿀 수 있어요",
+  resultTitle: "결과",
+  winner: { citizen: "시민 승리", mafia: "마피아 승리", draw: "무승부" },
+  aborted: "방장이 판을 중단했어요",
+  roleReveal: (name, role) => `${name}: ${role}`,
+  roundLog: "지난 일",
+  waitNight: "밤이에요. 조용히 기다려요",
+  unknown: "정리하는 중…",
+};
+
+// 아주 작은 DOM 만들기 도우미. 문자열은 항상 글자 노드로 넣는다 (innerHTML 을 쓰지 않는다).
+function uiH(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  if (props) {
+    for (const k of Object.keys(props)) {
+      const v = props[k];
+      if (v === undefined || v === null || v === false) continue;
+      if (k === "class") e.className = v;
+      else if (k === "style") Object.assign(e.style, v);
+      else if (k === "value") { e.value = v; e.setAttribute("value", v); }
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? "" : String(v));
+    }
+  }
+  const add = (k) => {
+    if (k === null || k === undefined || k === false) return;
+    if (Array.isArray(k)) { k.forEach(add); return; }
+    e.append(typeof k === "object" ? k : document.createTextNode(String(k)));
+  };
+  kids.forEach(add);
+  return e;
+}
+/** 눌러도 되는 버튼. off 이면 disabled */
+function uiBtn(label, onClick, opts = {}) {
+  return uiH("button", { type: "button", "data-k": opts.key, class: "btn" + (opts.primary ? " primary" : "") + (opts.on ? " on" : "") + (opts.cls ? " " + opts.cls : ""), disabled: opts.off ? true : false, "aria-pressed": opts.on === undefined ? undefined : String(!!opts.on), onclick: () => { if (!opts.off) onClick(); } }, label);
+}
+
+// 화면 뼈대: 상태·저장소(`maf.` 키)·라우팅·렌더 루프. 화면은 room.view() 와 room 의 명령만 쓴다 (날 상태·직업 계산을 직접 보지 않는다).
+
+
+
+
+
+
+// 빌드가 채우는 자리 (build.mjs). 중계 주소와 게시 주소는 화면에 글자로 띄우지 않는다.
+// 채팅은 1차 범위 밖: 자리만 있고 꺼져 있다 (PLAN 9절)
+const CHAT_ON = false;
+const RELAY = "https://ntfy.sh";
+const SHARE_BASE = "https://smzzol.github.io/MafiaGame/";
+
+const UI = {
+  screen: "home", room: null, base: null, form: null, msg: "", link: "", linkFail: false, copied: false,
+  revealCard: false, revealUntil: 0, pick: null, open: {}, codeErr: false, code: "", pasted: "", claimedTry: "", devId: "", abortAsk: false, sentHere: new Set(),
+};
+const UI_ROUTES = {};
+/** 화면 파일들이 자기 그리기 함수를 등록한다 (app.js 가 화면 파일을 import 하지 않게 해서 import 순환을 피한다) */
+function uiSetRoutes(r) { Object.assign(UI_ROUTES, r); }
+
+// 메모리에 먼저 쓰고 localStorage 는 쓸 수 있을 때만 쓴다: 저장소가 막혀도 이 탭 안에서는 값이 남는다
+const uiMem = new Map();
+const uiStore = {
+  get(k) {
+    try { const v = localStorage.getItem("maf." + k); if (v !== null) return v; } catch { /* 저장소를 못 읽으면 메모리 */ }
+    return uiMem.has(k) ? uiMem.get(k) : null;
+  },
+  set(k, v) { uiMem.set(k, String(v)); try { localStorage.setItem("maf." + k, v); } catch { /* 저장 못 해도 진행 */ } },
+};
+function uiRand(len, alphabet) {
+  const a = new Uint8Array(len);
+  crypto.getRandomValues(a);
+  return Array.from(a, (x) => alphabet[x % alphabet.length]).join("");
+}
+const UI_LOWER = "abcdefghijklmnopqrstuvwxyz0123456789";
+const UI_ALNUM = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+function uiDevId() {
+  let d = uiStore.get("dev");
+  if (!d || !/^[a-z0-9]{8,20}$/.test(d)) { d = uiRand(12, UI_LOWER); uiStore.set("dev", d); }
+  return d;
+}
+
+function uiLinkBase() {
+  if (SHARE_BASE) return SHARE_BASE;
+  return String(location.origin === "null" ? "" : location.origin || "") + String(location.pathname || "");
+}
+
+/** 설정으로 방에 들어간다 (방 만들기 직후·초대 링크·지난 방 다시 열기 모두 여기로) */
+function uiEnter(base, createdByMe) {
+  if (UI.room) UI.room.stop();
+  UI.base = base;
+  UI.pick = null; UI.sentHere = new Set(); UI.open = {}; UI.codeErr = false; UI.link = ""; UI.linkFail = false; UI.copied = false; UI.msg = ""; UI.revealCard = false;
+  UI.devId = uiDevId();
+  UI.room = createRoom({ base, dev: UI.devId, relay: { base: RELAY }, onChange: uiOnChange });
+  UI.room.start();
+  const token = encodeSettings(base);
+  uiStore.set("token", token);
+  try { history.replaceState(null, "", "#" + token.replace(/[-_.]/g, (c) => (c === "-" ? "--" : c === "_" ? "-u" : "-d")) + "-e"); } catch { /* 주소 바꾸기 실패는 무시 */ }
+  UI.screen = "room";
+  if (createdByMe) UI.room.claim(base.names[0]);
+  uiRender();
+}
+
+function uiOnChange() {
+  if (UI.screen !== "room") return;
+  // 글자를 쓰는 중이면 1초 tick 이 입력칸을 지우지 않도록 다시 그리지 않는다 (입력이 끝나면 다음 변화에 그려진다)
+  const ae = typeof document !== "undefined" ? document.activeElement : null;
+  // 읽기 전용 칸(복사 실패 때 보이는 링크)은 글자를 쓰는 칸이 아니므로 다시 그리기를 막지 않는다
+  if (ae && ae.tagName === "INPUT" && !ae.readOnly) return;
+  uiRender();
+}
+
+function uiGoHome(msg) {
+  if (UI.room) { UI.room.stop(); UI.room = null; }
+  UI.screen = "home"; UI.msg = msg || ""; UI.base = null;
+  uiRender();
+}
+
+function uiOpenFromText(text) {
+  const r = decodeSettings(text);
+  if (!r.ok) { UI.msg = r.error === "version" ? TX.newerLink : r.error === "broken" ? TX.brokenLink : TX.noLink; uiRender(); return; }
+  uiEnter(r.settings, false);
+}
+
+// ----- 방 만들기·설정 바꾸기 폼 -----
+function uiNewForm() {
+  const names = ["", "", "", ""];
+  return { names, rc: presetFor(4), touched: false, night: 45, day: 150, opts: { announceSave: true, revealOnDeath: "role", noise: true, deadSeeAll: false }, err: "" };
+}
+function uiFormFromSettings(s, room) {
+  return { names: s.names.slice(), rc: { ...s.roleCounts }, touched: true, night: s.time.night, day: s.time.day, opts: { ...s.opts }, err: "", fixed: true, cv: s.cv, room };
+}
+function uiFormNames(f) { return f.names.map((n) => sanitizeName(n)).filter((n) => n !== ""); }
+function uiSyncPreset(f) {
+  const n = uiFormNames(f).length;
+  if (!f.touched && n >= MIN_PLAYERS && n <= MAX_PLAYERS) f.rc = presetFor(n);
+}
+function uiFormToSettings(f) {
+  const names = f.fixed ? f.names : uiFormNames(f);
+  const roleCounts = {};
+  for (const id of Object.keys(f.rc)) if (f.rc[id] > 0) roleCounts[id] = f.rc[id];
+  return makeSettings({ room: f.fixed ? f.room : uiRand(6, UI_ALNUM), cv: f.fixed ? f.cv + 1 : 1, names, roleCounts, time: { night: f.night, day: f.day }, opts: { ...f.opts } });
+}
+
+function uiSubmitCreate() {
+  const f = UI.form;
+  const names = uiFormNames(f);
+  if (names.length < MIN_PLAYERS || names.length > MAX_PLAYERS) { f.err = TX.needNames(MIN_PLAYERS, MAX_PLAYERS); uiRender(); return; }
+  const s = uiFormToSettings(f);
+  const c = checkSettingsForLink(s);
+  if (!c.ok) { f.err = c.error; uiRender(); return; }
+  uiEnter(s, true);
+}
+function uiSubmitSettings() {
+  const f = UI.form;
+  const s = uiFormToSettings(f);
+  const c = checkSettingsForLink(s);
+  if (!c.ok) { f.err = c.error; uiRender(); return; }
+  UI.room.cfg(s).then((r) => {
+    // 첫 시도가 실패해도 뒤에서 다시 보낸다: 폼을 닫고 "보내는 중…" 띠를 보인다. 최종 포기하면 "보내지 못한 선택" 띠가 뜬다
+    if (!r.ok && !r.retrying) { f.err = r.error || TX.failed(1); uiRender(); return; }
+    UI.screen = "room"; UI.msg = r.ok ? TX.saved : ""; uiRender();
+  });
+}
+
+// ----- 그리기 -----
+function uiRender() {
+  const root = document.getElementById("app");
+  if (!root) return;
+  let kids;
+  if (UI.screen === "home") { uiPhaseAttr("day"); kids = UI_ROUTES.home(); }
+  else if (UI.screen === "create" || UI.screen === "settings") { uiPhaseAttr("day"); kids = UI_ROUTES.form(); }
+  else kids = UI_ROUTES.room();
+  root.replaceChildren(uiH("main", { class: "wrap" }, kids));
+}
+/** 접힘 메뉴: 1초마다 화면을 다시 그려도 펼침 상태를 UI.open 에 기억해 두었다가 다시 펼친다 */
+function uiDetails(key, summary, kids, cls) {
+  return uiH("details", { class: cls, open: !!UI.open[key], ontoggle: (e) => { UI.open[key] = !!(e && e.target && e.target.open); } }, uiH("summary", {}, summary), kids);
+}
+function uiPhaseAttr(p) { try { document.body.setAttribute("data-phase", p); } catch { /* 없어도 됨 */ } }
+
+function uiBoot() {
+  uiPhaseAttr("day");
+  setInterval(() => { if (UI.room) UI.room.tick(); }, 1000);
+  setInterval(() => { if (UI.room) UI.room.check(); }, 20000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && UI.room) UI.room.poke(); });
+  window.addEventListener("pagehide", (e) => { if (UI.room && !(e && e.persisted)) UI.room.stop(); });
+  window.addEventListener("online", () => { if (UI.room) UI.room.poke(); });
+  const hash = String(location.hash || "");
+  if (/MAF\d+(\.|-d)/.test(hash)) { uiOpenFromText(hash); return; }
+  uiRender();
+}
+
+// 화면 1: 홈·방 만들기·설정 바꾸기·대기실(초대·이름 고르기). room.view() 와 room 명령만 쓴다.
+
+
+
+
+
+// ----- 홈 -----
+function scrHome() {
+  const saved = uiStore.get("token");
+  return [
+    uiH("h1", { class: "title" }, TX.title),
+    uiH("p", { class: "sub" }, TX.tagline),
+    uiBtn(TX.makeRoom, () => { UI.form = uiNewForm(); UI.screen = "create"; UI.msg = ""; uiRender(); }, { primary: true, key: "make" }),
+    uiH("div", { class: "card" },
+      uiH("input", { type: "text", "aria-label": TX.pasteHint, placeholder: TX.pasteHint, value: UI.pasted, oninput: (e) => { UI.pasted = e.target.value; } }),
+      uiBtn(TX.joinByLink, () => uiOpenFromText(UI.pasted), { key: "join" })),
+    saved ? uiBtn(TX.reopen, () => uiOpenFromText(saved), { key: "reopen" }) : null,
+    UI.msg ? uiH("p", { class: "err", role: "alert" }, UI.msg) : null,
+  ];
+}
+
+// ----- 방 만들기·설정 바꾸기 -----
+function scrStepper(label, value, onMinus, onPlus, key, plusOff) {
+  return uiH("div", { class: "row stepper" },
+    uiH("span", { class: "grow" }, label),
+    uiBtn(TX.minus, onMinus, { key: key + "-minus", cls: "small" }),
+    uiH("strong", { class: "num" }, String(value)),
+    uiBtn(TX.plus, onPlus, { key: key + "-plus", cls: "small", off: !!plusOff }));
+}
+
+function scrForm() {
+  const f = UI.form;
+  const creating = UI.screen === "create";
+  const n = creating ? uiFormNames(f).length : f.names.length;
+  const nn = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, n));
+  const choices = roleChoices(nn);
+  // 인원이 줄어 최소 인원 아래가 된 직업은 수를 0 으로 내린다 (저장할 때 "N명부터" 오류가 나지 않게). 화면에는 "N명부터"가 보인다
+  for (const c of choices) if (!c.allowed && f.rc[c.id]) f.rc[c.id] = 0;
+  const used = choices.reduce((a, c) => a + (f.rc[c.id] || 0), 0);
+  const step = (k, d) => { const lim = TIME_LIMITS[k]; f[k] = Math.max(lim.min, Math.min(lim.max, f[k] + d * lim.step)); uiRender(); };
+  const setRole = (id, d, c) => { f.touched = true; f.rc[id] = Math.max(0, Math.min(c.max, (f.rc[id] || 0) + d)); uiRender(); };
+  const out = [];
+  out.push(uiH("h2", {}, creating ? TX.makeRoom : TX.changeSettings));
+  if (creating) {
+    out.push(uiH("div", { class: "card" },
+      uiH("label", {}, TX.me, uiH("input", { type: "text", "data-k": "name-0", value: f.names[0], placeholder: TX.nameHint, oninput: (e) => { f.names[0] = e.target.value; }, onchange: () => { uiSyncPreset(f); uiRender(); } })),
+      uiH("p", { class: "hint" }, TX.others),
+      f.names.slice(1).map((nm, j) => uiH("div", { class: "row" },
+        uiH("input", { type: "text", class: "grow", "data-k": "name-" + (j + 1), value: nm, placeholder: TX.nameHint, oninput: (e) => { f.names[j + 1] = e.target.value; }, onchange: () => { uiSyncPreset(f); uiRender(); } }),
+        uiBtn(TX.removePlayer, () => { f.names.splice(j + 1, 1); uiSyncPreset(f); uiRender(); }, { key: "del-" + (j + 1), cls: "small", off: f.names.length <= MIN_PLAYERS }))),
+      uiBtn(TX.addPlayer, () => { f.names.push(""); uiRender(); }, { key: "add", off: f.names.length >= MAX_PLAYERS })));
+  } else {
+    out.push(uiH("p", { class: "hint" }, f.names.join(", ")));
+  }
+  out.push(uiH("div", { class: "card" },
+    scrStepper(TX.nightTime, f.night, () => step("night", -1), () => step("night", 1), "night"),
+    scrStepper(TX.dayTime, f.day, () => step("day", -1), () => step("day", 1), "day")));
+  out.push(uiH("div", { class: "card" },
+    uiH("h3", {}, TX.rolesTitle),
+    // 지금 인원으로 넣을 수 없는 직업(roleChoices 의 allowed)은 +를 끄고 몇 명부터인지 보인다. 숫자는 직업 데이터가 정한다
+    choices.map((c) => [scrStepper(`${c.name} ${f.rc[c.id] || 0}명`, f.rc[c.id] || 0, () => setRole(c.id, -1, c), () => setRole(c.id, 1, c), "role-" + c.id, !c.allowed),
+      c.allowed ? null : uiH("p", { class: "hint", "data-k": "role-" + c.id + "-from" }, TX.roleFrom(c.name, c.min))]),
+    uiH("p", { class: "hint" }, TX.citizenLeft(nn - used)),
+    uiBtn(TX.recommend, () => { f.touched = false; f.rc = presetFor(nn); uiRender(); }, { key: "recommend", cls: "small" })));
+  const tog = (key, label) => uiBtn(`${label}: ${f.opts[key] ? TX.on : TX.off}`, () => { f.opts[key] = !f.opts[key]; uiRender(); }, { on: f.opts[key], key: "opt-" + key });
+  out.push(uiH("div", { class: "card" },
+    uiH("h3", {}, TX.optionsTitle),
+    tog("announceSave", TX.optSave), tog("noise", TX.optNoise), tog("deadSeeAll", TX.optDeadAll),
+    uiH("p", { class: "hint" }, TX.optReveal),
+    uiH("div", { class: "row" }, REVEAL_MODES.map((m) => uiBtn(TX.reveal[m], () => { f.opts.revealOnDeath = m; uiRender(); }, { on: f.opts.revealOnDeath === m, key: "reveal-" + m, cls: "small" })))));
+  if (f.err) out.push(uiH("p", { class: "err", role: "alert" }, f.err));
+  out.push(uiH("div", { class: "bottom" },
+    creating ? uiBtn(TX.create, uiSubmitCreate, { primary: true, key: "submit" }) : uiBtn(TX.save, uiSubmitSettings, { primary: true, key: "submit" }),
+    uiBtn(creating ? TX.cancel : TX.back, () => { if (creating) { UI.screen = "home"; } else { UI.screen = "room"; } uiRender(); }, { key: "cancel" })));
+  return out;
+}
+
+// ----- 대기실 -----
+function scrCopyLink(v) {
+  let link = "";
+  try { link = buildLink(uiLinkBase(), makeSettings({ room: UI.base.room, cv: v.settings.cv, names: v.settings.names, roleCounts: v.settings.roleCounts, time: v.settings.time, opts: v.settings.opts })); } catch { link = ""; }
+  UI.link = link;
+  const done = () => { UI.copied = true; UI.linkFail = false; uiRender(); };
+  const fail = () => { UI.linkFail = true; UI.copied = false; uiRender(); };
+  try { navigator.clipboard.writeText(link).then(done, fail); } catch { fail(); }
+}
+
+function rolesText(s) {
+  const rc = s.roleCounts;
+  const ids = Object.keys(rc).filter((id) => rc[id] > 0);
+  const used = ids.reduce((a, id) => a + rc[id], 0);
+  const parts = ids.map((id) => `${roleNameOf(id)} ${rc[id]}`);
+  parts.push(`시민 ${s.names.length - used}`);
+  return parts.join(" · ");
+}
+
+function scrLobby(v) {
+  const out = [];
+  const claimedAll = v.players.every((p) => p.claimed);
+  out.push(uiH("h2", {}, TX.roomOf(v.hostName)));
+  if (UI.claimedTry && v.me === null) {
+    const p = v.players.find((x) => x.name === UI.claimedTry);
+    if (p && p.claimed) { UI.msg = TX.pickedByOther; UI.claimedTry = ""; }
+  } else if (v.me) UI.claimedTry = "";
+  if (v.me === null) {
+    out.push(uiH("div", { class: "card" },
+      uiH("h3", {}, TX.pickName),
+      uiH("div", { class: "grid" }, v.players.filter((p) => !p.claimed).map((p) => uiBtn(p.name, () => { UI.claimedTry = p.name; UI.msg = ""; UI.room.claim(p.name); }, { key: "pick-" + p.number }))),
+      v.players.some((p) => p.claimed) ? uiDetails("lobby-takeover", TX.takeoverTitle,
+        uiH("div", { class: "grid" }, v.players.filter((p) => p.claimed).map((p) => uiBtn(`${p.name}: ${TX.takeover}`, () => UI.room.claim(p.name, { takeover: true }), { key: "take-" + p.number })))) : null));
+  } else {
+    out.push(uiH("div", { class: "card row" }, uiH("strong", { class: "grow" }, TX.myName(v.me.name)), uiBtn(TX.changeName, () => UI.room.free(), { key: "free", cls: "small" })));
+  }
+  out.push(uiH("ul", { class: "roster" }, v.players.map((p) => uiH("li", {}, `${p.name} `, uiH("span", { class: "tag" }, p.claimed ? TX.claimed : TX.free), p.number === 0 ? uiH("span", { class: "tag" }, " " + TX.hostMark) : null, v.me && v.me.name === p.name ? " (나)" : null))));
+  out.push(uiH("p", { class: "hint" }, `${TX.roleLine}: ${rolesText(v.settings)}`), uiH("p", { class: "hint" }, TX.timeLine(v.settings.time.night, v.settings.time.day)));
+  out.push(uiBtn(TX.inviteCopy, () => scrCopyLink(v), { key: "copy" }));
+  if (UI.copied) out.push(uiH("p", { class: "ok" }, TX.inviteCopied));
+  if (UI.linkFail && UI.link) out.push(uiH("div", { class: "card" }, uiH("p", { class: "err" }, TX.inviteFail), uiH("input", { type: "text", readonly: true, "data-k": "link", value: UI.link })));
+  if (UI.msg) out.push(uiH("p", { class: "err", role: "alert" }, UI.msg));
+  if (v.isHost) {
+    out.push(uiH("div", { class: "bottom" },
+      uiBtn(TX.changeSettings, () => { UI.form = uiFormFromSettings(v.settings, UI.base.room); UI.screen = "settings"; UI.msg = ""; uiRender(); }, { key: "settings" }),
+      uiBtn(v.phase === "result" ? TX.nextGame : TX.start, () => {
+        if (!v.me) { UI.msg = TX.needMe; uiRender(); return; }
+        if (!claimedAll) { UI.msg = TX.needAll; uiRender(); return; }
+        UI.msg = "";
+        UI.room.startGame(uiRand(8, UI_ALNUM)).then((r) => { if (!r.ok && r.error) { UI.msg = r.error; uiRender(); } });
+      }, { primary: true, key: "start" })));
+  } else out.push(uiH("p", { class: "hint" }, TX.waitHost));
+  return out;
+}
+
+// 화면 2: 판 진행(역할 카드·밤·아침·낮 투표·처형·결과) 과 방 화면 분기. 화면은 room.view() 가 준 것만 그린다.
+
+
+
+
+function scrBands(v) {
+  const room = UI.room, b = [];
+  if (v.pending) b.push(TX.pending);
+  if (room.sendingCount() > 0) b.push(TX.sending);
+  if (v.changedLate) b.push(TX.changedLate);
+  if (v.upgrade) b.push(TX.upgrade);
+  for (const n of v.notices) if (n.type === "takeover") b.push(TX.takeoverNotice(n.name));
+  const lost = room.lobbyFailedCount() + lostCount(v);
+  if (lost > 0) b.push(TX.failed(lost));
+  if (room.clockMode() === "device") b.push(TX.clockAbout);
+  if (v.now.kind === "day" && v.vote && v.vote.warning) b.push(TX.warnVote);
+  return b.length ? uiH("div", { class: "bands", role: "status" }, b.map((x) => uiH("p", { class: "band" }, x))) : null;
+}
+
+function scrConn() {
+  const s = UI.room.relayState();
+  const ok = UI.room.isLive();
+  return uiH("p", { class: "conn " + (ok ? "ok" : "warn"), role: "status" }, uiH("span", { class: "dot", "aria-hidden": "true" }), ok ? TX.connOk : s === "connecting" ? TX.connWait : TX.connOff);
+}
+
+function phaseName(now) {
+  const p = TX.phase;
+  if (now.kind === "night") return p.night(now.n);
+  if (now.kind === "day") return p.day(now.n);
+  return p[now.kind] || TX.unknown;
+}
+
+function scrTop(v) {
+  const now = v.now;
+  const known = now.end !== undefined && Number.isFinite(now.end);
+  const left = known ? Math.max(0, now.end - v.nowSec) : null;
+  const total = known ? now.end - now.start : 0;
+  const pct = known && total > 0 ? Math.max(0, Math.min(100, Math.round((100 * (v.nowSec - now.start)) / total))) : 0;
+  const hot = v.now.kind === "day" && v.vote && v.vote.warning;
+  return uiH("header", { class: "top" },
+    uiH("strong", { class: "phase" }, phaseName(now)),
+    left !== null ? uiH("span", { class: "time" + (hot ? " hot" : ""), "aria-label": `남은 시간 ${left}초` }, TX.left(left)) : null,
+    uiH("div", { class: "bar" + (hot ? " hot" : ""), role: "progressbar", "aria-valuenow": String(pct), "aria-valuemin": "0", "aria-valuemax": "100" }, uiH("i", { style: { width: pct + "%" } })));
+}
+
+function scrPlayers(v) {
+  // 직업은 죽은 사람 것만 (공개 옵션이 정한 만큼). 내가 죽었고 "모든 직업 보이기" 옵션이 켜져 있으면 산 사람 것도 (view 가 그때만 건넨다)
+  const seeAll = !!v.me && !v.me.alive && v.settings.opts.deadSeeAll;
+  return uiH("ul", { class: "roster" }, v.players.map((p) => uiH("li", { class: p.alive ? "" : "dead" }, `${p.name} `, uiH("span", { class: "tag" }, p.alive ? TX.alive : TX.dead), p.roleName && (!p.alive || seeAll) ? uiH("span", { class: "tag" }, " " + p.roleName) : null)));
+}
+
+// ----- 내 역할 카드: 기본 가림, 누르는 동안(5초) 보임 -----
+// 직업을 드러내는 것(직업별 뜻·마피아 팀 표·의사 자기 보호 횟수·경찰 조사 결과)은 모두 이 카드 안에만 둔다.
+// 시간은 방의 지금(room.nowSec)으로 잰다: 연결이 끊겨 화면이 멈춰도 5초 뒤에는 가려진다.
+function scrTeamTable(v) {
+  const s = v.night.shared;
+  return [uiH("p", {}, uiH("strong", {}, TX.teamPicks)),
+    s.teamPicks.map((t) => uiH("p", {}, `${t.name}: ${t.target === null ? TX.noPick : v.players[t.target].name}`)),
+    s.leading !== null ? uiH("p", {}, TX.leading(v.players[s.leading].name)) : null,
+    s.tied && s.boss ? uiH("p", { class: "hint" }, TX.tied(s.boss)) : null];
+}
+function scrCard(v) {
+  const me = v.me;
+  if (UI.revealCard && UI.room.nowSec() >= UI.revealUntil) UI.revealCard = false;
+  const out = [uiH("h3", {}, TX.cardTitle)];
+  if (!UI.revealCard) {
+    out.push(uiH("p", { class: "cardback" }, TX.cardBack));
+  } else {
+    out.push(uiH("p", { class: "role" }, uiH("strong", {}, me.roleName), ` · ${TX.cardTeam[me.team] || ""}`));
+    if (me.roleText.short) out.push(uiH("p", {}, me.roleText.short));
+    if (v.night) {
+      if (me.roleText.nightPrompt) out.push(uiH("p", {}, me.roleText.nightPrompt));
+      if (v.night.canAct) {
+        out.push(uiH("p", { class: "hint" }, TX.cardNoPick));
+        if (sentOf(v, "night", v.night) === -1) out.push(uiH("p", {}, TX.cardSentNone));
+      }
+      if (v.night.selfLeft !== null) out.push(uiH("p", {}, TX.selfLeft(v.night.selfLeft)));
+      if (v.night.shared) out.push(scrTeamTable(v));
+    }
+    out.push(scrInspections(v));
+    if (me.mates.length) out.push(uiH("p", {}, TX.mates(me.mates.map((m) => m.name + (m.alive ? "" : "(사망)")).join(", "))));
+    if (me.recoveryCode) out.push(uiH("p", { class: "code" }, TX.recoveryCode(me.recoveryCode)), uiH("p", { class: "hint" }, TX.recoveryHelp));
+  }
+  out.push(uiBtn(UI.revealCard ? TX.hide : TX.show, () => { UI.revealCard = !UI.revealCard; UI.revealUntil = UI.room.nowSec() + 5; uiRender(); }, { key: "card-toggle", cls: "small" }));
+  return uiH("div", { class: "card role-card" }, out);
+}
+
+// ----- 로그(아침·처형 발표) -----
+function logLines(v, entry) {
+  const L = [];
+  if (entry.type === "night") {
+    if (!entry.deaths.length) L.push(TX.nobodyDied);
+    for (const d of entry.deaths) L.push(TX.diedLine(d.name, d.roleName));
+    if (entry.saved) L.push(TX.savedLine);
+    for (const a of entry.armor) L.push(a.text);
+    for (const r of entry.reveals) L.push(TX.revealLine(r.name, r.roleName));
+  } else {
+    if (entry.executed) L.push(TX.executedLine(entry.executed.name, entry.executed.roleName));
+    else L.push(entry.tie ? TX.tieExec : TX.noExec);
+    const c = entry.counts.map((x) => TX.votes(x.name, x.count));
+    if (entry.abstain) c.push(TX.abstainCount(entry.abstain));
+    if (c.length) L.push(c.join(" · "));
+  }
+  return L;
+}
+function scrLogEntry(v, type, n, title) {
+  const e = v.log.find((x) => x.type === type && x.n === n);
+  if (!e) return null;
+  return uiH("div", { class: "card" }, uiH("h3", {}, title), logLines(v, e).map((t) => uiH("p", {}, t)));
+}
+/** 내 조사 결과: 역할 카드 안에서만 쓴다 (밖에 두면 어깨너머로 경찰임이 드러난다) */
+function scrInspections(v) {
+  if (!v.myInspections.length) return null;
+  return [uiH("p", {}, uiH("strong", {}, TX.yourResult)), v.myInspections.map((x) => uiH("p", {}, TX.inspectLine(x.n, x.name, TX.inspectRes[x.result] || x.result)))];
+}
+function scrHistory(v) {
+  if (!v.log.length) return null;
+  return uiDetails("history", TX.roundLog, v.log.map((e) => uiH("div", {}, uiH("strong", {}, e.type === "night" ? `${e.n}일째 밤` : `${e.n}일째 낮`), logLines(v, e).map((t) => uiH("p", {}, t)))), "card");
+}
+
+// 이 폰의 확정 기록 (localStorage maf.sub): { k: 방|판 번호|이름, m: { 단계 키: { c: 확정 횟수, t: 보낸 값, ok: 중계에 닿았는가(원래 보내지 않는 선택 포함), lost: 못 보낸 것으로 확인됨 } } }.
+// 다시 열거나 새 탭을 열어도 남고, 판이 바뀌면 통째로 바뀌어 지난 판 키가 지워진다. 중계에 닿았다는 표시(ok)가 없는 기록은 아래 resumeSubs 가 다시 보내거나 못 보낸 선택으로 센다.
+const subTag = (v) => `${UI.base ? UI.base.room : ""}|${v.gameNo}|${v.me ? v.me.name : ""}`;
+function subLoad() { try { const o = JSON.parse(uiStore.get("sub") || "null"); return o && typeof o.m === "object" && o.m ? o : null; } catch { return null; } }
+function subGet(v, key) { const o = subLoad(); return o && o.k === subTag(v) && o.m[key] ? o.m[key] : null; }
+function subSet(v, key, rec) {
+  let o = subLoad();
+  if (!o || o.k !== subTag(v)) o = { k: subTag(v), m: {} };
+  if (rec) o.m[key] = rec; else delete o.m[key];
+  uiStore.set("sub", JSON.stringify(o));
+}
+/** 확정 한 번의 결과를 기록에 반영한다: 올라갔으면 ok, 지금은 보낼 수 없어 보내지 않았으면 기록을 되돌린다(제출됨으로 남지 않게) */
+function subSettle(v, key, rec, prev, r) {
+  const cur = subGet(v, key);
+  if (!cur || cur.c !== rec.c) return; // 그 사이 다른 확정이 이어받았다
+  if (r.ok) subSet(v, key, { ...cur, ok: true });
+  else if (r.unsent) { subSet(v, key, prev); if (UI.pick && UI.pick.key === key) UI.pick = null; }
+  uiRender();
+}
+const SUBKEY = /^(night|vote)(\d+)-(\d+)$/;
+/** 이 기록의 단계 창이 아직 열려 있는가 (지금 단계가 같고 잠기지 않았다) */
+function subOpen(v, kind, n) {
+  const data = kind === "night" ? v.night : v.vote;
+  return !!data && data.n === n && !data.locked;
+}
+/** 중계에 닿았다는 표시가 없는 이번 판의 기록 */
+function subUnconfirmed(v) {
+  const o = subLoad();
+  if (!o || o.k !== subTag(v)) return [];
+  const out = [];
+  for (const key of Object.keys(o.m)) {
+    const rec = o.m[key], m = SUBKEY.exec(key);
+    if (!m || rec.ok || Number(m[2]) !== v.gameNo) continue;
+    out.push({ key, rec, kind: m[1], n: Number(m[3]) });
+  }
+  return out;
+}
+const relayCount = (v, kind, n) => (v.mySent[kind][n] || 0);
+/** 중계가 이 기록을 이미 알고 있는가: 접힌 횟수가 기록 이상이거나, 중계의 마지막 값이 내 마지막 값과 같다 (같은 값 재전송은 횟수에 안 잡힌다) */
+const relayHas = (v, x) => relayCount(v, x.kind, x.n) >= x.rec.c || v.mySentT[x.kind][x.n] === x.rec.t;
+const roomKeyOf = (v, x) => `${x.kind === "night" ? "act" : "vote"}|${v.gameNo}|${x.n}`;
+/** 이 기록의 게시가 이 페이지에서 아직 올라가는 중인가, 이미 올라갔는가 (방이 안다). 올라가는 중이면 못 보낸 것으로 세지 않는다 */
+const sendStateOf = (v, x) => UI.room.sendState(roomKeyOf(v, x));
+/** 중계가 이 단계를 더 받지 않는가 (끝+GRACE_SEC 이후). 잠금(끝 2초 전)은 화면의 칸 잠금일 뿐이라 중계는 아직 받는다 */
+const subClosed = (x) => UI.room.windowClosed(x.kind === "night" ? "night" : "day", x.n);
+/** 못 보낸 선택 수: 단계 창이 닫혔는데 중계에 확정이 올라가지 않았고 방에도 보내는 중인 게시가 없는 기록. 중계를 다 받기 전(연결 전·재생 중)에는 확인할 수 없으므로 닿지 않은 것으로 센다 */
+function lostCount(v) {
+  if (!v.me || v.pending) return 0;
+  const synced = UI.room.synced();
+  return subUnconfirmed(v).filter((x) => {
+    if (!subClosed(x)) return false;
+    const ss = sendStateOf(v, x);
+    if (ss === "busy" || ss === "landed") return false;
+    return x.rec.lost || !synced || !relayHas(v, x);
+  }).length;
+}
+/**
+ * 다시 연 페이지(또는 게시가 못 닿은 채 시간이 지난 페이지)에서 중계와 이 폰의 기록을 맞춘다. 중계를 다 받은 뒤에만 한다.
+ * - 중계에 이미 있으면(접힌 횟수 >= 기록) 닿은 것으로 고친다.
+ * - 이 페이지가 보낸 것(UI.sentHere)은 방이 알아서 다시 보내므로 건드리지 않는다.
+ * - 창이 열려 있고 닿지 않았으면 기록한 값을 조용히 한 번 다시 보낸다 (띠 없음: 능력자 폰과 시민 폰의 화면은 같다).
+ * - 창이 닫혔고 닿지 않았으면 못 보낸 것으로 표시한다 (lostCount 가 띠로 알린다).
+ */
+function resumeSubs(v) {
+  if (!v.me || v.pending || !UI.room.synced()) return;
+  for (const x of subUnconfirmed(v)) {
+    const ss = sendStateOf(v, x);
+    if (relayHas(v, x) || ss === "landed") { subSet(v, x.key, { ...x.rec, ok: true }); continue; }
+    if (subOpen(v, x.kind, x.n)) {
+      const once = x.key + "|" + x.rec.c;
+      if (UI.sentHere.has(once)) continue;
+      UI.sentHere.add(once);
+      UI.room[x.kind === "night" ? "act" : "vote"](x.rec.t).then((r) => subSettle(v, x.key, x.rec, x.rec, r));
+    } else if (!x.rec.lost && ss !== "busy" && subClosed(x)) subSet(v, x.key, { ...x.rec, lost: true });
+  }
+}
+/**
+ * 이 단계에 내가 낸 것으로 보이는 값. 모든 직업(밤·낮 모두)이 이 폰의 확정 기록을 먼저 쓴다: 확정을 누른 그 순간 바뀐다.
+ * 중계 응답(접힌 값)을 기다리면 보내는 폰(행동이 있는 직업)만 늦게 바뀌고, 보내지 않는 폰(noise 끔 시민)은 바로 바뀌어
+ * 그 시차 동안 어깨너머로 직업이 드러난다. 다만 중계가 이 폰의 기록보다 더 많은 확정을 알면(이름을 빼앗겼다 되찾은 폰 등)
+ * 이 폰의 기록은 낡은 것이므로 접힌 값을 쓰고 기록도 그 값으로 맞춘다.
+ * 끝내 올라가지 못한 선택은 "보내지 못한 선택" 띠(failedCount)로 알린다.
+ */
+function sentOf(v, kind, data) {
+  const key = `${kind}${v.gameNo}-${data.n}`, rec = subGet(v, key), relayUsed = data.changesMax - data.changesLeft;
+  if (!rec) return data.selected;
+  if (rec.c > relayUsed || data.selected === null) return rec.t; // 이 폰의 기록이 더 새롭다(응답 대기 중)
+  if (data.selected === rec.t) return rec.t;
+  // 중계가 이 폰의 기록 이상으로 확정을 알고 값이 다르면 집계될 값은 중계의 것이다(늦게 닿은 원래 게시 등)
+  subSet(v, key, { c: relayUsed, t: data.selected, ok: true });
+  if (UI.pick && UI.pick.key === key) UI.pick = null; // 낡은 칸이 눌린 채 남지 않게
+  return data.selected;
+}
+
+// ----- 선택 목록 (밤·낮 공통): 시민도 같은 모양 -----
+// targets = 화면에 늘어놓는 사람 번호, valid = 실제로 보낼 수 있는 번호. 보낼 수 없는 칸을 골라도 모양은 같고 확정하면 t=-1(안 함)을 보낸다.
+// 판 번호가 키에 들어 있어 지난 판의 선택이 다음 판에 남지 않는다.
+function scrPicker(v, kind, data, targets, valid, submit) {
+  const key = `${kind}${v.gameNo}-${data.n}`;
+  const eff = (t) => (t === -1 || valid.includes(t) ? t : -1);
+  const rec = subGet(v, key);
+  // 남은 수는 모든 직업이 같은 방식으로 센다: 한도 - max(이 폰의 확정 수, 중계에서 접힌 횟수)
+  const used = Math.max(rec ? rec.c : 0, data.changesMax - data.changesLeft);
+  const left = Math.max(0, data.changesMax - used), spent = left <= 0;
+  const selected = sentOf(v, kind, data);
+  const pick = UI.pick && UI.pick.key === key ? UI.pick.t : selected;
+  const set = (t) => { if (!data.locked && !spent) { UI.pick = { key, t }; uiRender(); } };
+  const dirty = pick !== null && eff(pick) !== selected;
+  const off = data.locked || spent || v.pending; // 결과 받는 중에는 지난 단계의 칸이 남아 있다: 누르면 보낼 수 없는 것을 제출됨으로 기록하게 된다
+  return [
+    uiH("div", { class: "grid" }, targets.map((i) => uiBtn(v.players[i].name, () => set(i), { on: pick === i, off, key: `${kind}-${i}`, cls: "target" }))),
+    kind === "vote" ? uiBtn(TX.abstain, () => set(-1), { on: pick === -1, off, key: "vote-abstain", cls: "target" }) : null,
+    uiH("p", { class: "hint" }, data.locked ? TX.locked : spent ? TX.noChanges : TX.changesLeft(left)),
+    selected !== null && !dirty ? uiH("p", { class: "ok" }, TX.confirmed) : null,
+    uiH("div", { class: "bottom" }, uiBtn(TX.confirm, () => { if (off || !dirty) return; const t = eff(pick), mine = { c: used + 1, t, ok: false }; subSet(v, key, mine); UI.sentHere.add(key + "|" + mine.c); UI.room[submit](t).then((r) => subSettle(v, key, mine, rec, r)); uiRender(); }, { primary: true, off: off || pick === null || !dirty, key: "confirm" })),
+  ];
+}
+
+// 밤 화면: 모든 직업이 같은 제목·같은 안내·같은 목록(살아 있는 사람 전부, 나 포함)을 본다 (T-0079).
+// 직업별 뜻·팀 표·조사 결과는 역할 카드 안에만 있다.
+function scrNight(v) {
+  const night = v.night;
+  if (!v.me.alive || !night) return [uiH("div", { class: "card" }, uiH("p", {}, TX.deadWatch)), scrPlayers(v)];
+  const targets = v.players.map((_, i) => i).filter((i) => v.players[i].alive);
+  return [uiH("div", { class: "card" }, uiH("h3", {}, TX.nightTitle), uiH("p", { class: "hint" }, TX.nightHelp), scrPicker(v, "night", night, targets, night.options, "act"))];
+}
+
+function scrDay(v) {
+  const me = v.me, vote = v.vote;
+  const out = [];
+  const lastNight = scrLogEntry(v, "night", v.now.n, TX.dawnTitle);
+  if (lastNight) out.push(lastNight);
+  if (!me.alive || !vote) { out.push(uiH("div", { class: "card" }, uiH("p", {}, TX.deadWatch)), scrPlayers(v)); return out; }
+  out.push(uiH("div", { class: "card" }, uiH("p", { class: "hint" }, TX.voteHelp), scrPicker(v, "vote", vote, vote.options, vote.options, "vote")));
+  return out;
+}
+
+function scrResult(v) {
+  const r = v.result;
+  const title = r.winner ? TX.winner[r.winner] : r.reason === "abort" ? TX.aborted : TX.winner.draw;
+  return uiH("div", { class: "card result" },
+    uiH("h2", {}, TX.resultTitle),
+    uiH("p", { class: "winner" }, title),
+    uiH("ul", { class: "roster" }, r.cards.map((x) => uiH("li", { class: x.alive ? "" : "dead" }, TX.roleReveal(x.name, x.roleName), x.alive ? "" : ` (${TX.dead})`))),
+    scrHistory(v));
+}
+
+function scrTakeover(v) {
+  return [
+    uiH("div", { class: "card" }, uiH("h3", {}, TX.spectate), uiH("p", { class: "hint" }, TX.takeoverTitle),
+      uiH("input", { type: "text", "data-k": "code", "aria-label": TX.takeoverCode, placeholder: TX.takeoverCode, value: UI.code, oninput: (e) => { UI.code = e.target.value; UI.codeErr = false; } }),
+      UI.codeErr ? uiH("p", { class: "err", role: "alert" }, TX.wrongCode) : null,
+      uiH("div", { class: "grid" }, v.players.map((p) => uiBtn(`${p.name}: ${TX.takeover}`, () => {
+        const code = String(UI.code).trim();
+        if (!UI.room.codeMatches(p.name, code)) { UI.codeErr = true; uiRender(); return; }
+        UI.codeErr = false; UI.room.claim(p.name, { takeover: true, code });
+      }, { key: "take-" + p.number })))),
+    scrPlayers(v),
+  ];
+}
+
+/** 방장만: 판 중단 (두 번 눌러야 한다. 브라우저 확인창은 쓰지 않는다) */
+function scrAbort() {
+  if (!UI.abortAsk) return uiBtn(TX.abort, () => { UI.abortAsk = true; uiRender(); }, { key: "abort", cls: "small" });
+  return uiH("div", { class: "card" }, uiH("p", {}, TX.abortSure),
+    uiBtn(TX.abortYes, () => { UI.abortAsk = false; UI.room.abort(); }, { key: "abort-yes", primary: true }),
+    uiBtn(TX.abortNo, () => { UI.abortAsk = false; uiRender(); }, { key: "abort-no" }));
+}
+
+function scrPlay(v) {
+  const room = UI.room;
+  uiPhaseAttr(v.now.kind === "night" ? "night" : "day");
+  if (room.clockMode() === "wait") return [uiH("p", { class: "band", role: "status" }, TX.clockWait), scrConn()];
+  const out = [scrTop(v), scrBands(v)];
+  if (v.me === null) return out.concat(scrTakeover(v), [scrConn()]);
+  resumeSubs(v);
+  const k = v.now.kind;
+  if (k === "reveal") out.push(scrCard(v), uiH("p", { class: "hint" }, TX.cardWait));
+  else if (k === "night") out.push(scrNight(v), scrCard(v));
+  else if (k === "dawn") out.push(scrLogEntry(v, "night", v.now.n, TX.dawnTitle), scrPlayers(v), scrCard(v));
+  else if (k === "day") out.push(scrDay(v), scrCard(v));
+  else if (k === "exec") out.push(scrLogEntry(v, "day", v.now.n, TX.execTitle), scrPlayers(v), scrCard(v));
+  else out.push(uiH("p", { class: "hint" }, TX.unknown));
+  out.push(scrHistory(v));
+  if (v.isHost) out.push(scrAbort());
+  out.push(scrConn());
+  return out;
+}
+
+/** 방 화면: 판 단계에 따라 분기. 밤낮 색은 body[data-phase] 하나로 바뀐다 */
+function scrRoom() {
+  const v = UI.room.view();
+  if (v.phase === "play") return scrPlay(v);
+  uiPhaseAttr("day");
+  const out = [scrBands(v)];
+  if (v.phase === "result" && v.result) out.push(scrResult(v));
+  out.push(scrLobby(v), scrConn());
+  return out;
+}
+
+// 화면 진입점: 화면 파일들의 그리기 함수를 등록하고 시작한다. 빌드가 가장 마지막에 이어 붙인다.
+
+
+
+uiSetRoutes({ home: scrHome, form: scrForm, room: scrRoom });
+uiBoot();
+
+})();
+</script>
+</body>
+</html>
