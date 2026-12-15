@@ -1568,6 +1568,9 @@ function resolvedEnd(st) {
   }
   return null;
 }
+const LOBBY_KINDS = new Set(["claim", "free", "cfg"]);
+/** 시작이 같은 초에 버려질 수 있는 앞선 이벤트: 대기실 동작과 판 중단(중단 뒤의 다음 판 시작) */
+const BEFORE_START_KINDS = new Set(["claim", "free", "cfg", "abort"]);
 const roomTopic = (room) => `maf-${room}`;
 
 /**
@@ -1583,6 +1586,7 @@ function createRoom(deps) {
   const clock = createClock({ now });
   const items = new Map();
   let cache = null, liveLocal = null, lastRelayState = "idle", maxTime = 0;
+  let lobbyOut = 0, maxLanded = 0, maxLobby = 0, cfgWant = 0, startSec = null; // lobbyOut: 재시도까지 모든 시도가 안 끝난 내 대기실 동작 수 / cfgWant: 내가 마지막으로 올린 설정의 cv(포기하면 0) / startSec: 내 시작이 올라간 중계 시각(초) / maxLanded: 내 대기실 동작이 올라간 가장 늦은 중계 시각(초) / maxLobby: 받은 대기실 동작의 가장 늦은 중계 시각(초)
   const shown = new Map();
   const retries = new Set();
   const failed = [];
@@ -1607,6 +1611,7 @@ function createRoom(deps) {
       if (items.has(it.id)) return;
       items.set(it.id, it);
       if (it.time > maxTime) maxTime = it.time;
+      if (BEFORE_START_KINDS.has(it.ev.k) && it.time > maxLobby) maxLobby = it.time;
       if (!meta.replay) clock.sample(it.time);
       notifySoon();
     },
@@ -1646,13 +1651,25 @@ function createRoom(deps) {
    * 첫 시도의 결과를 돌려주고, 실패하면 알아서 다시 보낸다.
    */
   async function send(ev, untilSec, key) {
-    if (stopped) return false;
+    // 시작이 기다릴 대기실 동작(이름 고르기·놓기·설정 저장): 첫 시도가 끝나기 전까지 센다
+    // 재시도까지 모든 시도가 끝나야(올라감·포기·방 나감) 센 것을 내린다: 재시도 게시가 날아가는 동안에도 보내는 중이다
+    let fin = () => {};
+    if (!key && LOBBY_KINDS.has(ev.k)) {
+      lobbyOut++;
+      let done = false;
+      fin = () => { if (!done) { done = true; lobbyOut--; } };
+    }
+    try { return await sendInner(ev, untilSec, key, fin); } catch (e) { fin(); throw e; }
+  }
+  async function sendInner(ev, untilSec, key, fin) {
+    if (stopped) { fin(); return false; }
     const f = (key && flights.get(key)) || { token: 0, busy: Promise.resolve(), lastSec: 0, handle: null, state: "none" };
     if (key) flights.set(key, f);
     const my = ++f.token;
     f.state = "busy"; // busy: 이 선택의 게시가 아직 올라가는 중 / landed: 올라갔다 / gave: 포기했다 (sendState)
     if (f.handle) { const h = f.handle; f.handle = null; retries.delete(h); clrT(h.t); if (h.wake) h.wake(); }
-    const alive = () => f.token === my && !stopped;
+    const alive0 = () => f.token === my && !stopped;
+    const alive = () => { const a = alive0(); if (!a) fin(); return a; };
     // 밤 행동·투표(key 가 있는 게시)의 대기·재시도는 "보내는 중" 띠에 세지 않는다: 보내지 않는 폰(noise 끔 시민)과 모양이 달라지면 직업이 드러난다
     const quiet = !!key;
     const sleep = (ms) => new Promise((res) => {
@@ -1661,7 +1678,7 @@ function createRoom(deps) {
       f.handle = h; retries.add(h);
     });
     const attempt = () => { const p = relay.publish(ev); f.busy = p.then(() => {}, () => {}); return p; };
-    const landed = (r) => { if (f.token === my) f.state = "landed"; for (let i = failed.length - 1; i >= 0; i--) if (!failed[i].win) failed.splice(i, 1); clock.sample(r.time); if (r.time > f.lastSec) f.lastSec = r.time; notify(); };
+    const landed = (r) => { if (f.token === my) f.state = "landed"; if (!key && LOBBY_KINDS.has(ev.k) && r.time > maxLanded) maxLanded = r.time; if (ev.k === "start") startSec = r.time; fin(); for (let i = failed.length - 1; i >= 0; i--) if (!failed[i].win) failed.splice(i, 1); clock.sample(r.time); if (r.time > f.lastSec) f.lastSec = r.time; notify(); };
     await f.busy;
     if (!alive()) return false;
     const cur = Math.floor(nowMs() / 1000);
@@ -1669,7 +1686,7 @@ function createRoom(deps) {
     const r = await attempt();
     if (r.ok) { landed(r); return true; }
     if (!alive()) return false;
-    const giveUp = () => { if (f.token === my) f.state = "gave"; failed.push({ ev, win: untilSec !== undefined }); notify(); };
+    const giveUp = () => { fin(); if (ev.k === "cfg" && cfgWant === ev.cv) cfgWant = 0; if (f.token === my) f.state = "gave"; failed.push({ ev, win: untilSec !== undefined }); notify(); };
     // 단계 창이 있는 게시(밤 행동·투표)는 창이 끝나기 전에는 포기하지 않는다: 간격표가 끝나면 마지막 간격으로 창 끝까지 다시 보낸다.
     // 창이 없는 게시(대기실 동작)는 간격표가 끝나면 포기한다. 마지막 확인은 창이 끝난 직후에 오게 맞춘다 (간격이 길어도 실패 표시가 늦지 않게).
     const delayOf = (i) => {
@@ -1701,7 +1718,7 @@ function createRoom(deps) {
   const self = {
     start() { relay.start(roomTopic(base.room)); },
     /** 방을 나갈 때만. 화면 숨김에는 부르지 않는다 */
-    stop() { stopped = true; relay.stop(); for (const h of retries) { clrT(h.t); if (h.wake) h.wake(); } retries.clear(); },
+    stop() { stopped = true; relay.stop(); for (const h of retries) { clrT(h.t); if (h.wake) h.wake(); } retries.clear(); lobbyOut = 0; },
     /** 밤 행동·투표 key("act|판|n" 또는 "vote|판|n") 의 마지막 게시 상태: "busy" 보내는 중(재시도 포함) / "landed" 올라감 / "gave" 포기 / "none" 이 페이지에서 보낸 적 없음 */
     sendState: (key) => { const f = flights.get(key); return f ? f.state : "none"; },
     /** 그 단계의 중계 창이 끝났는가 (끝+GRACE_SEC 이후: 중계도 더 받지 않는다). kind = "night"|"day" */
@@ -1788,13 +1805,41 @@ function createRoom(deps) {
     cfg(settings) {
       const c = checkSettingsForLink(settings);
       if (!c.ok) return Promise.resolve({ ok: false, error: c.error });
+      if (settings.cv > cfgWant) cfgWant = settings.cv;
       return send(evCfg(settings.cv, encodeSettings(settings), dev)).then(outcome);
     },
+    /**
+     * 내가 마지막으로 올린 설정이 아직 받은 항목에 없다. 이때 시작을 보내면 옛 설정이 실린다 (연결이 없어도 마찬가지).
+     * fold 가 채택했는지는 따지지 않는다: 항목으로 받았으면 풀린다. 포기하면 풀린다
+     */
+    cfgPending() {
+      if (cfgWant === 0) return false;
+      for (const it of items.values()) if (it.ev.k === "cfg" && it.ev.d === dev && it.ev.cv === cfgWant) return false;
+      return true;
+    },
+    /**
+     * 시작을 보내도 되는가: 올린 설정이 받은 항목에 들어왔고, 내 이름 선택·놓기·설정 게시가 (재시도까지) 모두 끝났고, 중계 시각이 받은 대기실 동작·중단의 초를 넘었다.
+     * 같은 초의 이벤트는 순서가 무작위라서(fold) 시작이 이름 선택보다 앞서면 시작이 버려진다. 연결이 없으면 시간 조건은 기다릴 수 없으므로 true (보내기가 재시도한다).
+     * 화면이 이것이 true 가 될 때까지 기다렸다가 startGame 을 부른다
+     */
+    startReady() {
+      if (self.cfgPending()) return false;
+      if (!relay.isLive() || clock.mode() !== "sync") return true;
+      if (lobbyOut > 0) return false;
+      return Math.floor(nowMs() / 1000) > Math.max(maxLobby, maxLanded);
+    },
+    /** 방을 나가서(stop) 멈췄는가: 화면의 기다림·감시가 그만두는 데 쓴다 */
+    isStopped: () => stopped,
+    /** 내 시작이 중계에 올라간 시각(초). 올라간 적이 없으면 null (화면이 "반영됐는가"를 확인하는 데 쓴다) */
+    startLandedSec: () => startSec,
+    /** 받은 항목 중 가장 늦은 중계 시각(초) */
+    latestItemSec: () => maxTime,
     startGame(seed) {
       const st = state();
       const c = checkSettingsForLink(st.settings);
       if (!c.ok) return Promise.resolve({ ok: false, error: c.error });
       let ev;
+      startSec = null;
       try { ev = evStart(st.lastG + 1, encodeSettings(st.settings), seed, ENGINE_V, dev); } catch (e) { return Promise.resolve({ ok: false, error: "시작 값이 올바르지 않아요" }); }
       return send(ev).then(outcome);
     },
@@ -1887,6 +1932,9 @@ const TX = {
   abortYes: "중단 확인",
   abortNo: "계속하기",
   waitHost: "방장이 시작하기를 기다리고 있어요",
+  starting: "곧 시작해요…",
+  settingsSaving: "설정이 아직 반영되지 않았어요. 잠시 뒤 다시 눌러 주세요",
+  startLost: "시작이 반영되지 않았어요. 다시 눌러 주세요",
   needAll: "모든 이름이 선택되어야 시작할 수 있어요",
   needMe: "먼저 내 이름을 골라 주세요",
   notHost: "방장만 할 수 있어요",
@@ -2002,7 +2050,7 @@ const SHARE_BASE = "https://smzzol.github.io/MafiaGame/";
 
 const UI = {
   screen: "home", room: null, base: null, form: null, msg: "", link: "", linkFail: false, copied: false,
-  revealCard: false, revealUntil: 0, pick: null, open: {}, codeErr: false, code: "", pasted: "", claimedTry: "", devId: "", abortAsk: false, sentHere: new Set(),
+  revealCard: false, revealUntil: 0, pick: null, open: {}, codeErr: false, code: "", pasted: "", claimedTry: "", devId: "", abortAsk: false, starting: false, watch: 0, sentHere: new Set(),
 };
 const UI_ROUTES = {};
 /** 화면 파일들이 자기 그리기 함수를 등록한다 (app.js 가 화면 파일을 import 하지 않게 해서 import 순환을 피한다) */
@@ -2039,7 +2087,7 @@ function uiLinkBase() {
 function uiEnter(base, createdByMe) {
   if (UI.room) UI.room.stop();
   UI.base = base;
-  UI.pick = null; UI.sentHere = new Set(); UI.open = {}; UI.codeErr = false; UI.link = ""; UI.linkFail = false; UI.copied = false; UI.msg = ""; UI.revealCard = false;
+  UI.pick = null; UI.sentHere = new Set(); UI.open = {}; UI.codeErr = false; UI.link = ""; UI.linkFail = false; UI.copied = false; UI.msg = ""; UI.revealCard = false; UI.starting = false;
   UI.devId = uiDevId();
   UI.room = createRoom({ base, dev: UI.devId, relay: { base: RELAY }, onChange: uiOnChange });
   UI.room.start();
@@ -2163,33 +2211,56 @@ function scrHome() {
 }
 
 // ----- 방 만들기·설정 바꾸기 -----
-function scrStepper(label, value, onMinus, onPlus, key, plusOff) {
-  return uiH("div", { class: "row stepper" },
-    uiH("span", { class: "grow" }, label),
-    uiBtn(TX.minus, onMinus, { key: key + "-minus", cls: "small" }),
-    uiH("strong", { class: "num" }, String(value)),
-    uiBtn(TX.plus, onPlus, { key: key + "-plus", cls: "small", off: !!plusOff }));
+/** refs 를 주면 글자·숫자·+ 버튼을 나중에 제자리에서 고칠 수 있게 노드를 담아 둔다 (이름 칸을 떠날 때 폼을 다시 그리지 않으려고) */
+function scrStepper(label, value, onMinus, onPlus, key, plusOff, refs) {
+  const plusOpts = { key: key + "-plus", cls: "small", off: !!plusOff };
+  const lab = uiH("span", { class: "grow" }, label), num = uiH("strong", { class: "num" }, String(value));
+  const plus = uiBtn(TX.plus, onPlus, plusOpts);
+  if (refs) { refs.label = lab; refs.num = num; refs.plus = plus; refs.plusOpts = plusOpts; }
+  return uiH("div", { class: "row stepper" }, lab, uiBtn(TX.minus, onMinus, { key: key + "-minus", cls: "small" }), num, plus);
 }
 
 function scrForm() {
   const f = UI.form;
   const creating = UI.screen === "create";
-  const n = creating ? uiFormNames(f).length : f.names.length;
-  const nn = Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, n));
-  const choices = roleChoices(nn);
-  // 인원이 줄어 최소 인원 아래가 된 직업은 수를 0 으로 내린다 (저장할 때 "N명부터" 오류가 나지 않게). 화면에는 "N명부터"가 보인다
-  for (const c of choices) if (!c.allowed && f.rc[c.id]) f.rc[c.id] = 0;
-  const used = choices.reduce((a, c) => a + (f.rc[c.id] || 0), 0);
+  const curNn = () => Math.max(MIN_PLAYERS, Math.min(MAX_PLAYERS, creating ? uiFormNames(f).length : f.names.length));
   const step = (k, d) => { const lim = TIME_LIMITS[k]; f[k] = Math.max(lim.min, Math.min(lim.max, f[k] + d * lim.step)); uiRender(); };
-  const setRole = (id, d, c) => { f.touched = true; f.rc[id] = Math.max(0, Math.min(c.max, (f.rc[id] || 0) + d)); uiRender(); };
+  const setRole = (id, d) => {
+    const c = roleChoices(curNn()).find((x) => x.id === id);
+    if (!c || (d > 0 && !c.allowed)) return;
+    f.touched = true; f.rc[id] = Math.max(0, Math.min(c.max, (f.rc[id] || 0) + d)); uiRender();
+  };
+  // 직업 칸: 노드를 한 번 만들고 refreshRoles 가 제자리에서 고친다. 이름 칸 입력·떠남은 폼을 다시 그리지 않고 이것만 부른다:
+  // 다시 그리면 손가락 아래 버튼이 새 노드로 바뀌어 그 뒤 첫 탭이 사라진다
+  const roleRefs = {};
+  const leftHint = uiH("p", { class: "hint" });
+  const refreshRoles = () => {
+    const nn = curNn();
+    const choices = roleChoices(nn);
+    // 인원이 줄어 최소 인원 아래가 된 직업은 수를 0 으로 내린다 (저장할 때 "N명부터" 오류가 나지 않게). 화면에는 "N명부터"가 보인다
+    for (const c of choices) if (!c.allowed && f.rc[c.id]) f.rc[c.id] = 0;
+    const used = choices.reduce((a, c) => a + (f.rc[c.id] || 0), 0);
+    for (const c of choices) {
+      const r = roleRefs[c.id], cnt = f.rc[c.id] || 0;
+      if (!r) continue;
+      r.label.textContent = `${c.name} ${cnt}명`;
+      r.num.textContent = String(cnt);
+      r.plusOpts.off = !c.allowed;
+      if (c.allowed) r.plus.removeAttribute("disabled"); else r.plus.setAttribute("disabled", "");
+      r.slot.replaceChildren(...(c.allowed ? [] : [uiH("p", { class: "hint", "data-k": "role-" + c.id + "-from" }, TX.roleFrom(c.name, c.min))]));
+    }
+    leftHint.textContent = TX.citizenLeft(nn - used);
+  };
+  const onNames = () => { uiSyncPreset(f); refreshRoles(); };
+  const nameProps = (j) => ({ type: "text", "data-k": "name-" + j, value: f.names[j], placeholder: TX.nameHint, oninput: (e) => { f.names[j] = e.target.value; }, onchange: onNames });
   const out = [];
   out.push(uiH("h2", {}, creating ? TX.makeRoom : TX.changeSettings));
   if (creating) {
     out.push(uiH("div", { class: "card" },
-      uiH("label", {}, TX.me, uiH("input", { type: "text", "data-k": "name-0", value: f.names[0], placeholder: TX.nameHint, oninput: (e) => { f.names[0] = e.target.value; }, onchange: () => { uiSyncPreset(f); uiRender(); } })),
+      uiH("label", {}, TX.me, uiH("input", nameProps(0))),
       uiH("p", { class: "hint" }, TX.others),
       f.names.slice(1).map((nm, j) => uiH("div", { class: "row" },
-        uiH("input", { type: "text", class: "grow", "data-k": "name-" + (j + 1), value: nm, placeholder: TX.nameHint, oninput: (e) => { f.names[j + 1] = e.target.value; }, onchange: () => { uiSyncPreset(f); uiRender(); } }),
+        uiH("input", { ...nameProps(j + 1), class: "grow" }),
         uiBtn(TX.removePlayer, () => { f.names.splice(j + 1, 1); uiSyncPreset(f); uiRender(); }, { key: "del-" + (j + 1), cls: "small", off: f.names.length <= MIN_PLAYERS }))),
       uiBtn(TX.addPlayer, () => { f.names.push(""); uiRender(); }, { key: "add", off: f.names.length >= MAX_PLAYERS })));
   } else {
@@ -2201,10 +2272,13 @@ function scrForm() {
   out.push(uiH("div", { class: "card" },
     uiH("h3", {}, TX.rolesTitle),
     // 지금 인원으로 넣을 수 없는 직업(roleChoices 의 allowed)은 +를 끄고 몇 명부터인지 보인다. 숫자는 직업 데이터가 정한다
-    choices.map((c) => [scrStepper(`${c.name} ${f.rc[c.id] || 0}명`, f.rc[c.id] || 0, () => setRole(c.id, -1, c), () => setRole(c.id, 1, c), "role-" + c.id, !c.allowed),
-      c.allowed ? null : uiH("p", { class: "hint", "data-k": "role-" + c.id + "-from" }, TX.roleFrom(c.name, c.min))]),
-    uiH("p", { class: "hint" }, TX.citizenLeft(nn - used)),
-    uiBtn(TX.recommend, () => { f.touched = false; f.rc = presetFor(nn); uiRender(); }, { key: "recommend", cls: "small" })));
+    roleChoices(curNn()).map((c) => {
+      const r = (roleRefs[c.id] = { slot: uiH("div", {}) });
+      return [scrStepper("", 0, () => setRole(c.id, -1), () => setRole(c.id, 1), "role-" + c.id, false, r), r.slot];
+    }),
+    leftHint,
+    uiBtn(TX.recommend, () => { f.touched = false; f.rc = presetFor(curNn()); uiRender(); }, { key: "recommend", cls: "small" })));
+  refreshRoles();
   const tog = (key, label) => uiBtn(`${label}: ${f.opts[key] ? TX.on : TX.off}`, () => { f.opts[key] = !f.opts[key]; uiRender(); }, { on: f.opts[key], key: "opt-" + key });
   out.push(uiH("div", { class: "card" },
     uiH("h3", {}, TX.optionsTitle),
@@ -2237,6 +2311,56 @@ function rolesText(s) {
   return parts.join(" · ");
 }
 
+/** 시작을 눌렀을 때: 방이 이름 선택·설정 저장·판 중단이 중계에 자리잡을 때까지(보통 2초 안쪽) 기다렸다 보낸다. 그동안 버튼을 끄고 안내를 보인다.
+ * 기다림 마감은 시계 시각으로 잰다. 마감이 지났는데 내가 올린 설정이 아직 받은 항목에 없으면 시작을 보내지 않고 안내한다 (옛 설정으로 나가지 않게). 이름 선택·놓기만 남았으면 보낸다.
+ * 보낸 시작이 중계에 닿았는데도 START_CHECK_MS 뒤에 아직 게임이 아니면(순서 때문에 버려짐) 띠로 알리고 다시 누르게 한다 */
+const START_CHECK_MS = 3000, START_POLL_MS = 100, START_WAIT_MS = 8000, START_WATCH_MS = 500, START_WATCH_POLLS = 120;
+function scrStart() {
+  const room = UI.room;
+  UI.starting = true; uiRender();
+  const deadline = Date.now() + START_WAIT_MS;
+  const halt = (msg) => { UI.starting = false; if (msg) UI.msg = msg; uiRender(); };
+  const go = () => {
+    if (UI.room !== room || room.isStopped()) return;
+    if (UI.screen !== "room") { UI.starting = false; return; } // 다른 화면으로 갔으면 그만둔다
+    if (!room.startReady()) {
+      if (Date.now() < deadline) { setTimeout(go, START_POLL_MS); return; }
+      if (room.cfgPending()) { halt(TX.settingsSaving); return; } // 마감이 지나도 내 설정이 아직 반영되지 않았으면 보내지 않는다. 이름 선택·놓기만 남았으면 보내고 순서 문제는 3초 띠가 맡는다
+    }
+    // 기다리는 사이 이름을 놓은 사람이 없는지 보내기 직전에 다시 본다
+    const v = room.view();
+    if (!v.me) { halt(TX.needMe); return; }
+    if (!v.players.every((p) => p.claimed)) { halt(TX.needAll); return; }
+    send();
+  };
+  const send = () => room.startGame(uiRand(8, UI_ALNUM)).then((r) => {
+    if (UI.room !== room) return;
+    UI.starting = false;
+    if (!r.ok && r.error) UI.msg = r.error;
+    uiRender();
+    if (r.ok || r.retrying) watchStart(room);
+  });
+  go();
+}
+
+/** 보낸 시작(재시도 끝에 닿은 것 포함)이 중계에 올라갔고 방장 폰이 그것을 받았을 텐데도 START_CHECK_MS 뒤에 대기실이면 띠로 알린다.
+ * 구독이 끊겨 못 받은 것(synced 아님·받은 최근 시각이 시작보다 이른 것)은 알리지 않는다 */
+function watchStart(room) {
+  const id = (UI.watch = (UI.watch || 0) + 1);
+  let polls = 0, landedPolls = null;
+  const poll = () => {
+    if (UI.watch !== id || UI.room !== room || room.isStopped() || UI.screen !== "room" || UI.starting) return;
+    if (room.view().phase === "play" || ++polls > START_WATCH_POLLS) return;
+    const sec = room.startLandedSec();
+    if (sec !== null) {
+      if (landedPolls === null) landedPolls = polls;
+      if ((polls - landedPolls) * START_WATCH_MS >= START_CHECK_MS && room.synced() && room.latestItemSec() >= sec) { UI.msg = TX.startLost; uiRender(); return; }
+    }
+    setTimeout(poll, START_WATCH_MS);
+  };
+  setTimeout(poll, START_WATCH_MS);
+}
+
 function scrLobby(v) {
   const out = [];
   const claimedAll = v.players.every((p) => p.claimed);
@@ -2248,11 +2372,12 @@ function scrLobby(v) {
   if (v.me === null) {
     out.push(uiH("div", { class: "card" },
       uiH("h3", {}, TX.pickName),
-      uiH("div", { class: "grid" }, v.players.filter((p) => !p.claimed).map((p) => uiBtn(p.name, () => { UI.claimedTry = p.name; UI.msg = ""; UI.room.claim(p.name); }, { key: "pick-" + p.number }))),
+      // 버튼 자리는 고정: 다른 사람이 고르거나 놓아도 목록에서 빠지지 않고 꺼질 뿐이다 (빠지면 남은 버튼이 앞으로 당겨져 누르는 사이 다른 이름이 눌린다)
+      uiH("div", { class: "grid" }, v.players.map((p) => uiBtn(p.claimed ? `${p.name} (${TX.claimed})` : p.name, () => { UI.claimedTry = p.name; UI.msg = ""; UI.room.claim(p.name); }, { key: "pick-" + p.number, off: p.claimed }))),
       v.players.some((p) => p.claimed) ? uiDetails("lobby-takeover", TX.takeoverTitle,
-        uiH("div", { class: "grid" }, v.players.filter((p) => p.claimed).map((p) => uiBtn(`${p.name}: ${TX.takeover}`, () => UI.room.claim(p.name, { takeover: true }), { key: "take-" + p.number })))) : null));
+        uiH("div", { class: "grid" }, v.players.map((p) => uiBtn(p.claimed ? `${p.name}: ${TX.takeover}` : `${p.name} (${TX.free})`, () => UI.room.claim(p.name, { takeover: true }), { key: "take-" + p.number, off: !p.claimed })))) : null));
   } else {
-    out.push(uiH("div", { class: "card row" }, uiH("strong", { class: "grow" }, TX.myName(v.me.name)), uiBtn(TX.changeName, () => UI.room.free(), { key: "free", cls: "small" })));
+    out.push(uiH("div", { class: "card row" }, uiH("strong", { class: "grow" }, TX.myName(v.me.name)), uiBtn(TX.changeName, () => UI.room.free(), { key: "free", cls: "small", off: UI.starting })));
   }
   out.push(uiH("ul", { class: "roster" }, v.players.map((p) => uiH("li", {}, `${p.name} `, uiH("span", { class: "tag" }, p.claimed ? TX.claimed : TX.free), p.number === 0 ? uiH("span", { class: "tag" }, " " + TX.hostMark) : null, v.me && v.me.name === p.name ? " (나)" : null))));
   out.push(uiH("p", { class: "hint" }, `${TX.roleLine}: ${rolesText(v.settings)}`), uiH("p", { class: "hint" }, TX.timeLine(v.settings.time.night, v.settings.time.day)));
@@ -2260,15 +2385,16 @@ function scrLobby(v) {
   if (UI.copied) out.push(uiH("p", { class: "ok" }, TX.inviteCopied));
   if (UI.linkFail && UI.link) out.push(uiH("div", { class: "card" }, uiH("p", { class: "err" }, TX.inviteFail), uiH("input", { type: "text", readonly: true, "data-k": "link", value: UI.link })));
   if (UI.msg) out.push(uiH("p", { class: "err", role: "alert" }, UI.msg));
+  if (UI.starting) out.push(uiH("p", { class: "hint", role: "status" }, TX.starting));
   if (v.isHost) {
     out.push(uiH("div", { class: "bottom" },
-      uiBtn(TX.changeSettings, () => { UI.form = uiFormFromSettings(v.settings, UI.base.room); UI.screen = "settings"; UI.msg = ""; uiRender(); }, { key: "settings" }),
+      uiBtn(TX.changeSettings, () => { UI.form = uiFormFromSettings(v.settings, UI.base.room); UI.screen = "settings"; UI.msg = ""; uiRender(); }, { key: "settings", off: UI.starting }),
       uiBtn(v.phase === "result" ? TX.nextGame : TX.start, () => {
         if (!v.me) { UI.msg = TX.needMe; uiRender(); return; }
         if (!claimedAll) { UI.msg = TX.needAll; uiRender(); return; }
         UI.msg = "";
-        UI.room.startGame(uiRand(8, UI_ALNUM)).then((r) => { if (!r.ok && r.error) { UI.msg = r.error; uiRender(); } });
-      }, { primary: true, key: "start" })));
+        scrStart();
+      }, { primary: true, key: "start", off: UI.starting })));
   } else out.push(uiH("p", { class: "hint" }, TX.waitHost));
   return out;
 }
@@ -2585,7 +2711,7 @@ function scrPlay(v) {
 /** 방 화면: 판 단계에 따라 분기. 밤낮 색은 body[data-phase] 하나로 바뀐다 */
 function scrRoom() {
   const v = UI.room.view();
-  if (v.phase === "play") return scrPlay(v);
+  if (v.phase === "play") { if (UI.msg === TX.startLost) UI.msg = ""; return scrPlay(v); } // 판에 들어갔으면 시작 경보는 남기지 않는다
   uiPhaseAttr("day");
   const out = [scrBands(v)];
   if (v.phase === "result" && v.result) out.push(scrResult(v));
