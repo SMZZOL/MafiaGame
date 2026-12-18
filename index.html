@@ -77,6 +77,57 @@ label { display: block; font-size: 14px; color: var(--muted); }
 .bottom { position: sticky; bottom: 0; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); background: var(--bg); }
 details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } * { animation: none !important; } }
+/* fx:start 이름표 꾸미기 v1. 라이어게임·마피아게임의 src/style.css 와 중계 관리자 페이지(relay/src/admin.html)에 똑같이 들어 있다. 바꾸면 셋 다 바꾼다 (relay 시험이 셋을 비교한다). 마피아 스타일 규칙(노랑 금지, 뒤쪽 가상 요소 금지, 외부 그림 금지)을 지킨다 */
+[data-fx] { position: relative; isolation: isolate; } /* isolation: 꾸밈 조각(z-index)이 버튼 밖으로 나가 뒤에 오는 요소(마피아 하단 확정 줄) 위에 그려지지 않게 */
+[data-fx="aurora"] { --fx-a: #ff6ec7; --fx-b: #a78bfa; --fx-c: #38bdf8; --fx-d: #34d399; --fx-s: #ff6ec7; --fx-glow: rgba(167, 139, 250, 0.6); --fx-ring: 3s; }
+[data-fx="star"] { --fx-a: #8b5cf6; --fx-b: #e0e7ff; --fx-c: #60a5fa; --fx-d: #c4b5fd; --fx-s: #a78bfa; --fx-glow: rgba(139, 92, 246, 0.55); --fx-ring: 6s; text-shadow: 0 0 8px rgba(196, 181, 253, 0.9); }
+[data-fx="flame"] { --fx-a: #ff4d5a; --fx-b: #ff8a3d; --fx-c: #ff5c8a; --fx-d: #ff7a45; --fx-s: #ff7a45; --fx-glow: rgba(255, 99, 72, 0.6); --fx-ring: 1.2s; }
+[data-fx] > .fx { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1; box-shadow: 0 0 16px var(--fx-glow), 0 0 3px var(--fx-glow); }
+[data-fx] .fx-ring {
+  position: absolute; inset: -5px; border-radius: inherit; padding: 3px;
+  background: linear-gradient(90deg, var(--fx-a), var(--fx-b), var(--fx-c), var(--fx-d), var(--fx-a), var(--fx-b), var(--fx-c), var(--fx-d), var(--fx-a)) 0 0 / 200% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: fx-flow var(--fx-ring) linear infinite; animation-delay: var(--fx-t, 0s);
+}
+[data-fx] .fx-shine { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+[data-fx="aurora"] .fx-shine {
+  background: linear-gradient(115deg, rgba(255, 110, 199, 0.16), rgba(167, 139, 250, 0.14), rgba(56, 189, 248, 0.16), rgba(52, 211, 153, 0.14), rgba(255, 110, 199, 0.16)) 0 0 / 200% 100%;
+  animation: fx-flow 6s linear infinite; animation-delay: var(--fx-t, 0s);
+}
+[data-fx="star"] .fx-shine { background: linear-gradient(160deg, rgba(139, 92, 246, 0.14), rgba(96, 165, 250, 0.08) 60%, rgba(196, 181, 253, 0.16)); }
+[data-fx="flame"] .fx-shine { background: linear-gradient(to top, rgba(255, 99, 72, 0.26), rgba(255, 99, 72, 0) 75%); animation: fx-glow 1.2s ease-in-out infinite; animation-delay: var(--fx-t, 0s); }
+[data-fx] .fx-shine::before {
+  content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 45%; display: none;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.75) 50%, rgba(255, 255, 255, 0) 100%);
+  transform: translateX(-130%); animation: fx-sweep 3s ease-in-out infinite; animation-delay: var(--fx-t, 0s);
+}
+[data-fx="aurora"] .fx-shine::before, [data-fx="star"] .fx-shine::before { display: block; }
+[data-fx="star"] .fx-shine::before { animation-duration: 4.8s; }
+[data-fx] .fx-s {
+  position: absolute; top: -11px; right: 9%; width: 22px; height: 22px;
+  background:
+    radial-gradient(closest-side, #ffffff 0 18%, var(--fx-s) 40%, rgba(255, 255, 255, 0) 100%) center / 100% 30% no-repeat,
+    radial-gradient(closest-side, #ffffff 0 18%, var(--fx-s) 40%, rgba(255, 255, 255, 0) 100%) center / 30% 100% no-repeat;
+  filter: drop-shadow(0 0 3px var(--fx-s));
+  animation: fx-tw 2.4s ease-in-out infinite; animation-delay: var(--fx-t, 0s);
+}
+[data-fx] .fx-s + .fx-s { top: auto; right: auto; bottom: -8px; left: 7%; width: 17px; height: 17px; animation-delay: calc(var(--fx-t, 0s) - 0.8s); }
+[data-fx] .fx-s + .fx-s + .fx-s { bottom: auto; left: auto; top: 28%; right: -9px; width: 14px; height: 14px; animation-delay: calc(var(--fx-t, 0s) - 1.6s); }
+[data-fx="flame"] .fx-s { animation-name: fx-ember; animation-duration: 1.2s; animation-timing-function: ease-out; }
+[data-fx="flame"] > .fx { animation: fx-flick 1.2s ease-in-out infinite; animation-delay: var(--fx-t, 0s); }
+@keyframes fx-flow { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+@keyframes fx-sweep { 0% { transform: translateX(-130%); } 50%, 100% { transform: translateX(260%); } }
+@keyframes fx-tw { 0%, 100% { transform: scale(0.2) rotate(0deg); opacity: 0; } 50% { transform: scale(1) rotate(45deg); opacity: 1; } }
+@keyframes fx-ember { 0% { transform: translateY(6px) scale(0.3); opacity: 0; } 35% { opacity: 1; } 100% { transform: translateY(-14px) scale(0.9); opacity: 0; } }
+@keyframes fx-flick { 0%, 100% { box-shadow: 0 0 10px var(--fx-glow), 0 0 2px var(--fx-glow); } 50% { box-shadow: 0 0 22px var(--fx-glow), 0 0 5px var(--fx-b); } }
+@keyframes fx-glow { 0%, 100% { opacity: 0.7; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-fx] > .fx, [data-fx] .fx-ring, [data-fx] .fx-shine, [data-fx] .fx-s, [data-fx] .fx-shine::before { animation: none !important; }
+}
+/* fx:end */
 
 </style>
 </head>
@@ -2008,7 +2059,95 @@ const TX = {
   unknown: "정리하는 중…",
 };
 
+// 이름표 꾸미기 (2026-12-17 사용자 요청): 중계의 /vip 목록에 있는 이름은 이름 버튼(이름 고르기·이름 가져오기·투표와 밤 행동의 대상 고르기)이 반짝인다.
+// 목록 전체를 받아 이 폰에서 이름을 맞춰 본다 (이름을 중계로 보내지 않는다). 못 받으면 꾸미지 않을 뿐 게임은 그대로다.
+// 직업·비밀과 상관없이 이름만 보고 꾸민다 (누구 폰에서나 같은 이름은 같은 모양).
+// 게임 2 의 src/vip.js 와 같은 코드다 (머리 주석만 다르다, design/provenance.md). 효과 모양은 style.css 의 fx 블록 (중계 관리자 페이지와 같다).
+
+/** 효과 이름 (중계·style.css 와 같다) */
+const VIP_FX = ["aurora", "star", "flame"];
+/** 모든 효과 애니메이션 길이가 나누어떨어지는 주기. 화면을 다시 그려도 반짝임이 처음부터 다시 시작하지 않게 이 주기 위의 지금 위치에서 이어 간다 */
+const VIP_CYCLE_MS = 24000;
+const VIP_CACHE = "vip.v1";
+const VIP_REFRESH_MS = 60000;
+let vipMap = new Map();
+let vipAt = 0;
+let vipBusy = false;
+
+/** 같은 이름인지 볼 때 쓰는 열쇠: 유니코드 정규화, 공백 없이, 영문 소문자 (중계의 vipKey 와 같다) */
+function vipKey(s) { return String(s == null ? "" : s).normalize("NFC").replace(/\s+/g, "").toLowerCase(); }
+
+/** 중계가 준 목록 {names: [[이름, 효과], …]} → 열쇠별 효과. 모르는 효과·이상한 값은 버린다 */
+function vipParse(j) {
+  const m = new Map();
+  const list = j && Array.isArray(j.names) ? j.names : [];
+  for (const it of list.slice(0, 200)) {
+    if (!Array.isArray(it) || typeof it[0] !== "string" || !VIP_FX.includes(it[1])) continue;
+    const k = vipKey(it[0]);
+    if (k && k.length <= 40) m.set(k, it[1]);
+  }
+  return m;
+}
+function vipSet(j) { vipMap = vipParse(j); }
+/** 이 이름의 효과 ("" 이면 꾸미지 않는다) */
+function vipFx(name) { return vipMap.get(vipKey(name)) || ""; }
+
+/** 버튼에 효과를 달거나 뗀다. 꾸밈 조각(.fx)은 화면 읽기에서 빠지고(aria-hidden) 누르기를 가로채지 않는다 (CSS pointer-events: none) */
+function vipApply(el, fx) {
+  if (!el || (el.vipFx || "") === fx) return el;
+  if (el.vipDeco) { el.vipDeco.remove(); el.vipDeco = null; }
+  el.vipFx = fx;
+  if (!fx) { if (el.removeAttribute) el.removeAttribute("data-fx"); return el; }
+  el.setAttribute("data-fx", fx);
+  if (el.style && el.style.setProperty) el.style.setProperty("--fx-t", -(Date.now() % VIP_CYCLE_MS) + "ms");
+  const w = document.createElement("span");
+  w.className = "fx";
+  w.setAttribute("aria-hidden", "true");
+  for (const c of ["fx-ring", "fx-shine", "fx-s", "fx-s", "fx-s"]) { const i = document.createElement("i"); i.className = c; w.append(i); }
+  el.append(w);
+  el.vipDeco = w;
+  return el;
+}
+/** 이름 버튼: data-vn 에 이름을 적어 두고 효과를 단다 (목록이 나중에 바뀌면 vipPatch 가 다시 맞춘다) */
+function vipMark(el, name) {
+  if (!el) return el;
+  el.setAttribute("data-vn", String(name));
+  return vipApply(el, vipFx(name));
+}
+/** 이미 그려진 화면의 이름 버튼을 새 목록에 맞춘다. 화면을 통째로 다시 그리지 않아서 누르던 손가락이 씹히지 않는다 */
+function vipPatch(root) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  for (const el of root.querySelectorAll("[data-vn]")) vipApply(el, vipFx(el.getAttribute("data-vn")));
+}
+
+/** 저장해 둔 목록을 먼저 쓰고(바로 반짝이게), 중계에서 새로 받는다 */
+function vipLoad(base, store, onChange) {
+  try { const c = JSON.parse(store.get(VIP_CACHE) || "null"); if (c) vipSet(c); } catch { /* 저장본이 깨졌으면 새로 받을 때까지 꾸미지 않는다 */ }
+  return vipRefresh(base, store, onChange, true);
+}
+/** 중계에서 목록을 새로 받는다 (force 가 아니면 1분에 한 번까지). 바뀌었으면 onChange. 실패해도 조용히 넘어간다.
+ *  돌려주는 것: 받기가 끝나면 풀리는 약속 (건너뛰면 null). 부르는 쪽은 기다리지 않아도 된다 (시험이 기다린다) */
+function vipRefresh(base, store, onChange, force) {
+  if (!base || vipBusy || typeof fetch !== "function") return null;
+  if (!force && Date.now() - vipAt < VIP_REFRESH_MS) return null;
+  vipBusy = true;
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = setTimeout(() => { if (ctl) ctl.abort(); }, 8000);
+  const before = JSON.stringify([...vipMap]);
+  return fetch(base + "/vip", ctl ? { signal: ctl.signal } : {})
+    .then((r) => (r.ok ? r.json() : null))
+    .then((j) => {
+      if (!j || !Array.isArray(j.names)) return;
+      vipSet(j);
+      store.set(VIP_CACHE, JSON.stringify({ names: [...vipMap] })); // 걸러 낸 목록만 저장한다 (이상하게 큰 응답을 그대로 저장해 열 때마다 다시 읽지 않게)
+      if (JSON.stringify([...vipMap]) !== before && onChange) onChange();
+    })
+    .catch(() => { /* 못 받으면 꾸미지 않을 뿐 */ })
+    .finally(() => { clearTimeout(timer); vipAt = Date.now(); vipBusy = false; });
+}
+
 // 아주 작은 DOM 만들기 도우미. 문자열은 항상 글자 노드로 넣는다 (innerHTML 을 쓰지 않는다).
+
 function uiH(tag, props, ...kids) {
   const e = document.createElement(tag);
   if (props) {
@@ -2030,12 +2169,14 @@ function uiH(tag, props, ...kids) {
   kids.forEach(add);
   return e;
 }
-/** 눌러도 되는 버튼. off 이면 disabled */
+/** 눌러도 되는 버튼. off 이면 disabled. vn(이름)을 주면 이름 버튼: 이름표 꾸미기(vip.js)를 붙인다 */
 function uiBtn(label, onClick, opts = {}) {
-  return uiH("button", { type: "button", "data-k": opts.key, class: "btn" + (opts.primary ? " primary" : "") + (opts.on ? " on" : "") + (opts.cls ? " " + opts.cls : ""), disabled: opts.off ? true : false, "aria-pressed": opts.on === undefined ? undefined : String(!!opts.on), onclick: () => { if (!opts.off) onClick(); } }, label);
+  const b = uiH("button", { type: "button", "data-k": opts.key, class: "btn" + (opts.primary ? " primary" : "") + (opts.on ? " on" : "") + (opts.cls ? " " + opts.cls : ""), disabled: opts.off ? true : false, "aria-pressed": opts.on === undefined ? undefined : String(!!opts.on), onclick: () => { if (!opts.off) onClick(); } }, label);
+  return opts.vn == null ? b : vipMark(b, opts.vn);
 }
 
 // 화면 뼈대: 상태·저장소(`maf.` 키)·라우팅·렌더 루프. 화면은 room.view() 와 room 의 명령만 쓴다 (날 상태·직업 계산을 직접 보지 않는다).
+
 
 
 
@@ -2181,7 +2322,13 @@ function uiBoot() {
   uiPhaseAttr("day");
   setInterval(() => { if (UI.room) UI.room.tick(); }, 1000);
   setInterval(() => { if (UI.room) UI.room.check(); }, 20000);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && UI.room) UI.room.poke(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    if (UI.room) UI.room.poke();
+    vipRefresh(RELAY, uiStore, uiOnChange);
+  });
+  // 이름표 꾸미기: 저장해 둔 목록으로 바로 꾸미고, 중계에서 새 목록을 받으면 방 화면을 다시 그린다 (방 화면은 어차피 1초마다 다시 그린다)
+  vipLoad(RELAY, uiStore, uiOnChange);
   window.addEventListener("pagehide", (e) => { if (UI.room && !(e && e.persisted)) UI.room.stop(); });
   window.addEventListener("online", () => { if (UI.room) UI.room.poke(); });
   const hash = String(location.hash || "");
@@ -2373,9 +2520,9 @@ function scrLobby(v) {
     out.push(uiH("div", { class: "card" },
       uiH("h3", {}, TX.pickName),
       // 버튼 자리는 고정: 다른 사람이 고르거나 놓아도 목록에서 빠지지 않고 꺼질 뿐이다 (빠지면 남은 버튼이 앞으로 당겨져 누르는 사이 다른 이름이 눌린다)
-      uiH("div", { class: "grid" }, v.players.map((p) => uiBtn(p.claimed ? `${p.name} (${TX.claimed})` : p.name, () => { UI.claimedTry = p.name; UI.msg = ""; UI.room.claim(p.name); }, { key: "pick-" + p.number, off: p.claimed }))),
+      uiH("div", { class: "grid" }, v.players.map((p) => uiBtn(p.claimed ? `${p.name} (${TX.claimed})` : p.name, () => { UI.claimedTry = p.name; UI.msg = ""; UI.room.claim(p.name); }, { key: "pick-" + p.number, vn: p.name, off: p.claimed }))),
       v.players.some((p) => p.claimed) ? uiDetails("lobby-takeover", TX.takeoverTitle,
-        uiH("div", { class: "grid" }, v.players.map((p) => uiBtn(p.claimed ? `${p.name}: ${TX.takeover}` : `${p.name} (${TX.free})`, () => UI.room.claim(p.name, { takeover: true }), { key: "take-" + p.number, off: !p.claimed })))) : null));
+        uiH("div", { class: "grid" }, v.players.map((p) => uiBtn(p.claimed ? `${p.name}: ${TX.takeover}` : `${p.name} (${TX.free})`, () => UI.room.claim(p.name, { takeover: true }), { key: "take-" + p.number, vn: p.name, off: !p.claimed })))) : null));
   } else {
     out.push(uiH("div", { class: "card row" }, uiH("strong", { class: "grow" }, TX.myName(v.me.name)), uiBtn(TX.changeName, () => UI.room.free(), { key: "free", cls: "small", off: UI.starting })));
   }
@@ -2629,7 +2776,7 @@ function scrPicker(v, kind, data, targets, valid, submit) {
   const dirty = pick !== null && eff(pick) !== selected;
   const off = data.locked || spent || v.pending; // 결과 받는 중에는 지난 단계의 칸이 남아 있다: 누르면 보낼 수 없는 것을 제출됨으로 기록하게 된다
   return [
-    uiH("div", { class: "grid" }, targets.map((i) => uiBtn(v.players[i].name, () => set(i), { on: pick === i, off, key: `${kind}-${i}`, cls: "target" }))),
+    uiH("div", { class: "grid" }, targets.map((i) => uiBtn(v.players[i].name, () => set(i), { on: pick === i, off, key: `${kind}-${i}`, cls: "target", vn: v.players[i].name }))),
     kind === "vote" ? uiBtn(TX.abstain, () => set(-1), { on: pick === -1, off, key: "vote-abstain", cls: "target" }) : null,
     uiH("p", { class: "hint" }, data.locked ? TX.locked : spent ? TX.noChanges : TX.changesLeft(left)),
     selected !== null && !dirty ? uiH("p", { class: "ok" }, TX.confirmed) : null,
@@ -2675,7 +2822,7 @@ function scrTakeover(v) {
         const code = String(UI.code).trim();
         if (!UI.room.codeMatches(p.name, code)) { UI.codeErr = true; uiRender(); return; }
         UI.codeErr = false; UI.room.claim(p.name, { takeover: true, code });
-      }, { key: "take-" + p.number })))),
+      }, { key: "take-" + p.number, vn: p.name })))),
     scrPlayers(v),
   ];
 }
